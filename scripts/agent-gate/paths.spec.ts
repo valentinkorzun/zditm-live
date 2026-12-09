@@ -1,0 +1,46 @@
+import { describe, expect, test } from 'vitest';
+import { forbiddenFiles } from './paths.ts';
+
+describe('forbiddenFiles', () => {
+	test('allows files under the allowed paths', () => {
+		expect(
+			forbiddenFiles([
+				'src/routes/+page.svelte',
+				'src/lib/deep/nested/file.ts',
+				'messages/pl.json',
+				'tests/build/pwa.spec.ts',
+				'project.inlang/settings.json',
+				'README.md'
+			])
+		).toEqual([]);
+	});
+
+	test.each([
+		'package.json',
+		'package-lock.json',
+		'wrangler.jsonc',
+		'vite.config.ts',
+		'.github/workflows/ci.yml',
+		'openspec/specs/i18n/spec.md',
+		'AGENTS.md',
+		'static/_headers',
+		'scripts/agent-gate/decide.ts'
+	])('forbids %s', (file) => {
+		expect(forbiddenFiles([file])).toEqual([file]);
+	});
+
+	test('does not treat a path that only starts like an allowed folder as allowed', () => {
+		expect(forbiddenFiles(['srcx/evil.ts', 'messages.json', 'project.inlang/other.json'])).toEqual([
+			'srcx/evil.ts',
+			'messages.json',
+			'project.inlang/other.json'
+		]);
+	});
+
+	test('returns only the forbidden files of a mixed change, in order', () => {
+		expect(forbiddenFiles(['src/a.ts', 'package.json', 'messages/en.json', 'AGENTS.md'])).toEqual([
+			'package.json',
+			'AGENTS.md'
+		]);
+	});
+});
