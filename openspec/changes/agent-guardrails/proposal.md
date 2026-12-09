@@ -33,7 +33,9 @@ agents and merge gate themselves.
 ## Impact
 
 - New files: `.github/workflows/ci.yml`, `AGENTS.md`, `.claude/CLAUDE.md`, `.mcp.json`.
-- Changed: `package.json` (`verify` script).
+- Changed: `package.json`: `verify`, and `check` now compiles Paraglide messages first
+  (`i18n:compile`). The first CI run on a clean checkout showed that `svelte-check` ran before
+  Vite had generated `src/lib/paraglide/`.
 - GitHub: a CI check on every commit; branch protection on `main`.
 - External service: the Svelte MCP server receives doc queries and the Svelte code passed to its
   autofixer tool; the repo is public, so nothing private leaves.
