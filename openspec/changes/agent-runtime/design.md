@@ -91,6 +91,13 @@ agents for human PRs.
    with an `issue` input. ci-doctor triggers on `workflow_run` of CI on `main` with conclusion
    `failure`. It files the issue through `create-issue` as the App (label `agent`, title prefix
    `[ci-doctor] `, deduplicated by title); the label event starts the worker.
+   gh-aw lets only people with write access start a workflow; bots must be listed in `on.bots`.
+   The issue-worker lists `github-actions[bot]` (the gate's dispatch) and
+   `zditm-live-agents[bot]` (ci-doctor's label); the pr-reviewer lists `github-actions[bot]`;
+   ci-doctor lists both, since CI on `main` also runs after a merge by the App. The gate dispatches
+   the pr-reviewer with two inputs, `pr` and `head`, and the review is pinned to that head
+   (`commit-id`). Every agent uses `concurrency.queue: max`: the default keeps only the newest
+   waiting run, which would drop one of two issues labelled close together.
 
 8. **Lock files are checked in CI.** A CI step installs gh-aw at the pinned version, runs `gh aw
    compile`, and fails on `git diff --exit-code .github/workflows`. This catches a `.md` edited

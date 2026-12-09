@@ -15,17 +15,17 @@
 
 ## 3. Gate workflow
 
-- [ ] 3.1 `scripts/agent-gate/run.ts`: list agent PRs (author `zditm-live-agents[bot]` + label `agent`), gather facts via REST, run `decide`, carry out the action (merge squash and `update-branch` with the App token; dispatch `pr-reviewer`/`issue-worker` with `GITHUB_TOKEN`; comment, label, close); `--dry-run` prints actions only
+- [ ] 3.1 `scripts/agent-gate/run.ts`: list agent PRs (author `zditm-live-agents[bot]` + label `agent`), gather facts via REST, run `decide`, carry out the action (merge squash and `update-branch` with the App token; dispatch `pr-reviewer` (inputs `pr`, `head`) / `issue-worker` (input `issue`) with `GITHUB_TOKEN`; comment, label, close); `--dry-run` prints actions only
 - [ ] 3.2 `.github/workflows/agent-pr-gate.yml`: triggers `workflow_run` (CI, PR reviewer), schedule every 30 min, `workflow_dispatch`; mints the App token with `actions/create-github-app-token`; one concurrency group; minimal permissions
 - [ ] 3.3 Dry-run `run.ts` locally against the repo with no agent PRs open; it reports nothing to do and exits 0
 
 ## 4. Agents
 
-- [ ] 4.1 `issue-worker.md`: triggers per design 7; reads AGENTS.md, `openspec/specs/`, the issue; must add or update a test; `safe-outputs.github-app` (design 2); `create-pull-request` (label `agent`, `allowed-files` = paths.ts list, protected files blocked), `close-issue`, `add-comment`, `noop`
-- [ ] 4.2 Test that `issue-worker.md` `allowed-files` equals the list in `paths.ts` (design 6); see it fail on a deliberate mismatch
-- [ ] 4.3 `pr-reviewer.md`: `workflow_dispatch` with `pr` input; reads the diff, linked issue and specs; default `GITHUB_TOKEN`; safe-outputs `submit-pull-request-review` (max 1; APPROVE / REQUEST_CHANGES / REQUEST_CHANGES with `Reject:`; names the head commit) per design 3
-- [ ] 4.4 `ci-doctor.md`: `workflow_run` of CI on `main`, failure only; `safe-outputs.github-app`; `create-issue` (label `agent`, prefix `[ci-doctor] `, dedupe by title); the label starts the worker
-- [ ] 4.5 `gh aw compile` with zero errors and zero warnings in strict mode; commit the `.lock.yml` files
+- [x] 4.1 `issue-worker.md`: triggers per design 7; reads AGENTS.md, `openspec/specs/`, the issue; must add or update a test; `safe-outputs.github-app` (design 2); `create-pull-request` (label `agent`, `allowed-files` = paths.ts list, protected files blocked), `close-issue`, `add-comment`, `noop`
+- [x] 4.2 Test that `issue-worker.md` `allowed-files` equals the list in `paths.ts` (design 6); see it fail on a deliberate mismatch
+- [x] 4.3 `pr-reviewer.md`: `workflow_dispatch` with `pr` input; reads the diff, linked issue and specs; default `GITHUB_TOKEN`; safe-outputs `submit-pull-request-review` (max 1; APPROVE / REQUEST_CHANGES / REQUEST_CHANGES with `Reject:`; names the head commit) per design 3
+- [x] 4.4 `ci-doctor.md`: `workflow_run` of CI on `main`, failure only; `safe-outputs.github-app`; `create-issue` (label `agent`, prefix `[ci-doctor] `, dedupe by title); the label starts the worker
+- [x] 4.5 `gh aw compile` with zero errors in strict mode; commit the `.lock.yml` files and `.github/aw/actions-lock.json`. One warning is accepted: `Could not validate engine.cooldown for claude@2.1.332` comes from gh-aw v1.4.8 itself (alerty-pl's workflows get it too); the only way to silence it in our files is `engine.cooldown: 0`, which turns off the supply-chain age check
 
 ## 5. CI and docs
 
