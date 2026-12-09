@@ -1,0 +1,44 @@
+## 1. gh-aw setup
+
+- [x] 1.1 Run `gh aw init --no-mcp --no-agent`; keep `.gitattributes`; drop the Copilot VS Code settings and the dispatcher skill (a Copilot router that loads prompts from gh-aw `main` at run time; nothing here reads `.github/skills/`); add `.github/workflows/*.lock.yml` to `.prettierignore`; `npm run verify` exits 0
+- [x] 1.2 Add `.github/workflows/shared/zai.md` (network `api.z.ai`, comment with the engine block) per design 1
+- [x] 1.3 Turn on "Allow GitHub Actions to create and approve pull requests" via API (design 10); create labels `agent` and `agent-gave-up`; confirm with `gh api`
+- [x] 1.4 Owner creates the GitHub App `zditm-live-agents` per design 2 (no webhook; Contents, Pull requests, Issues: Read and write; installed on `zditm-live` only), then stores the client id as variable `AGENTS_APP_CLIENT_ID` and the private key as secret `AGENTS_APP_PRIVATE_KEY`; `gh variable list` / `gh secret list` show both names
+
+## 2. Gate decision (TDD, Vitest `server` project)
+
+- [ ] 2.1 Include `scripts/**/*.spec.ts` in the `server` test project; a trivial failing spec proves it is picked up, then remove it
+- [ ] 2.2 `scripts/agent-gate/paths.ts`: allowed-path check per the spec "Agent pull requests change allowed paths only"; tests first (allowed, each forbidden example, mixed)
+- [ ] 2.3 `scripts/agent-gate/verdict.ts`: the newest `github-actions[bot]` review whose commit is the head → approve (`APPROVED`), changes (`CHANGES_REQUESTED`), reject (`CHANGES_REQUESTED` with body starting `Reject:`), none; tests first (old head ignored, human review ignored, `COMMENTED` ignored)
+- [ ] 2.4 `scripts/agent-gate/decide.ts`: facts → `wait | dispatch-review | update-branch | merge | send-back | give-up` covering every scenario of "Gate merges only fully checked…", "Failed agent pull requests go back…" and "Agents give up…"; tests first, one per scenario
+- [ ] 2.5 Mutation proof: break each rule in `decide.ts` in turn, see its test fail, restore
+
+## 3. Gate workflow
+
+- [ ] 3.1 `scripts/agent-gate/run.ts`: list agent PRs (author `zditm-live-agents[bot]` + label `agent`), gather facts via REST, run `decide`, carry out the action (merge squash and `update-branch` with the App token; dispatch `pr-reviewer`/`issue-worker` with `GITHUB_TOKEN`; comment, label, close); `--dry-run` prints actions only
+- [ ] 3.2 `.github/workflows/agent-pr-gate.yml`: triggers `workflow_run` (CI, PR reviewer), schedule every 30 min, `workflow_dispatch`; mints the App token with `actions/create-github-app-token`; one concurrency group; minimal permissions
+- [ ] 3.3 Dry-run `run.ts` locally against the repo with no agent PRs open; it reports nothing to do and exits 0
+
+## 4. Agents
+
+- [ ] 4.1 `issue-worker.md`: triggers per design 7; reads AGENTS.md, `openspec/specs/`, the issue; must add or update a test; `safe-outputs.github-app` (design 2); `create-pull-request` (label `agent`, `allowed-files` = paths.ts list, protected files blocked), `close-issue`, `add-comment`, `noop`
+- [ ] 4.2 Test that `issue-worker.md` `allowed-files` equals the list in `paths.ts` (design 6); see it fail on a deliberate mismatch
+- [ ] 4.3 `pr-reviewer.md`: `workflow_dispatch` with `pr` input; reads the diff, linked issue and specs; default `GITHUB_TOKEN`; safe-outputs `submit-pull-request-review` (max 1; APPROVE / REQUEST_CHANGES / REQUEST_CHANGES with `Reject:`; names the head commit) per design 3
+- [ ] 4.4 `ci-doctor.md`: `workflow_run` of CI on `main`, failure only; `safe-outputs.github-app`; `create-issue` (label `agent`, prefix `[ci-doctor] `, dedupe by title); the label starts the worker
+- [ ] 4.5 `gh aw compile` with zero errors and zero warnings in strict mode; commit the `.lock.yml` files
+
+## 5. CI and docs
+
+- [ ] 5.1 CI step: install gh-aw v1.4.8, `gh aw compile`, `git diff --exit-code .github/workflows`; prove it fails on a `.md` edited without recompiling (throwaway PR)
+- [ ] 5.2 AGENTS.md: a short pointer to the pipeline (what agents may touch, where the gate lives); README: an "Agents" section
+
+## 6. Secrets (owner) and merge of this change
+
+- [ ] 6.1 Owner sets `ANTHROPIC_API_KEY` (separate z.ai key) with `gh aw secrets set`; `gh secret list` shows it
+- [ ] 6.2 This change is merged through a PR with Verify green (main is protected)
+
+## 7. End-to-end proof
+
+- [ ] 7.1 Owner opens and labels `agent` a small real issue (Polish and Ukrainian translations of the current messages); follow it to a merged PR: PR authored by `zditm-live-agents[bot]` → Verify ran → real approval on head → gate merged → CI ran on `main` → issue closed → Cloudflare deployed
+- [ ] 7.2 Send-back path: a forced "changes" or red Verify on an agent PR is closed by the gate with the reason on the issue, and the worker starts again
+- [ ] 7.3 Record what broke during 7.1–7.2 in `docs/talk-notes.md`
