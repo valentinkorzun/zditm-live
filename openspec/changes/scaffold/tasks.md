@@ -37,5 +37,5 @@
 - [x] 6.3 Test first (build): the directory `wrangler.jsonc` deploys (`assets.directory`) is the build output and holds `index.html`; add `wrangler.jsonc` (name `zditm-live`, no `main`) to pass
 - [x] 6.4 First commit; create the public GitHub repo and push `main` (owner confirms name and visibility first)
 - [x] 6.4a Replace the `sv` template README with a project README (what, data source, commands, deploy, process)
-- [ ] 6.5 Owner: in the Cloudflare dashboard connect the repo to a Worker `zditm-live` (build `npm run build`, deploy `npx wrangler deploy`); open the `*.workers.dev` URL
-- [ ] 6.6 Test first (build): `wrangler.jsonc` declares `zditm-live.valentynkorzun.dev` as a custom domain; add the route, push, verify install and offline on it
+- [x] 6.5 Owner: in the Cloudflare dashboard connect the repo to a Worker `zditm-live` (build `npm run build`, deploy `npx wrangler deploy`); open the `*.workers.dev` URL
+- [x] 6.6 Test first (build): `wrangler.jsonc` declares `zditm-live.valentynkorzun.dev` as a custom domain; add the route, push, verify install and offline on it
