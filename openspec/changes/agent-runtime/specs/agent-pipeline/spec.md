@@ -83,9 +83,14 @@ that head. The gate SHALL NOT merge pull requests that people opened.
 - **THEN** the gate leaves it alone
 
 ### Requirement: Failed agent pull requests go back to the issue-worker
-When Verify fails on an agent pull request head, the reviewer asks for changes, or the pull request
-changes a forbidden path, the gate SHALL close the pull request, comment the reason on the linked
-issue, and start the issue-worker on that issue again.
+When Verify fails on an agent pull request head, the reviewer asks for changes, the pull request
+changes a forbidden path, or it conflicts with `main`, the gate SHALL close the pull request,
+comment the reason on the linked issue, and start the issue-worker on that issue again.
+
+#### Scenario: Conflict with main
+- **WHEN** an agent pull request conflicts with `main`
+- **THEN** the gate closes it, posts "conflicts with main" on the issue, and the issue-worker takes
+  the issue again from the current `main`
 
 #### Scenario: Reviewer asks for changes
 - **WHEN** the reviewer's verdict on the current head is "changes"

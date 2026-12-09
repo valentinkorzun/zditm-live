@@ -9,9 +9,9 @@
 
 - [x] 2.1 Include `scripts/**/*.spec.ts` in the `server` test project; a trivial failing spec proves it is picked up, then remove it
 - [x] 2.2 `scripts/agent-gate/paths.ts`: allowed-path check per the spec "Agent pull requests change allowed paths only"; tests first (allowed, each forbidden example, mixed)
-- [ ] 2.3 `scripts/agent-gate/verdict.ts`: the newest `github-actions[bot]` review whose commit is the head → approve (`APPROVED`), changes (`CHANGES_REQUESTED`), reject (`CHANGES_REQUESTED` with body starting `Reject:`), none; tests first (old head ignored, human review ignored, `COMMENTED` ignored)
-- [ ] 2.4 `scripts/agent-gate/decide.ts`: facts → `wait | dispatch-review | update-branch | merge | send-back | give-up` covering every scenario of "Gate merges only fully checked…", "Failed agent pull requests go back…" and "Agents give up…"; tests first, one per scenario
-- [ ] 2.5 Mutation proof: break each rule in `decide.ts` in turn, see its test fail, restore
+- [x] 2.3 `scripts/agent-gate/verdict.ts`: the newest `github-actions[bot]` review whose commit is the head → approve (`APPROVED`), changes (`CHANGES_REQUESTED`), reject (`CHANGES_REQUESTED` with body starting `Reject:`), none; tests first (old head ignored, human review ignored, `COMMENTED` ignored)
+- [x] 2.4 `scripts/agent-gate/decide.ts`: facts → `wait | dispatch-review | update-branch | merge | send-back | give-up` covering every scenario of "Gate merges only fully checked…", "Failed agent pull requests go back…" and "Agents give up…"; tests first, one per scenario
+- [x] 2.5 Mutation proof: break each rule in `decide.ts` in turn, see its test fail, restore
 
 ## 3. Gate workflow
 

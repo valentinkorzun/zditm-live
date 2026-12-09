@@ -1,0 +1,106 @@
+import { describe, expect, test } from 'vitest';
+import { AGENT_AUTHOR, decide, isAgentPr, type PrFacts } from './decide.ts';
+
+function facts(overrides: Partial<PrFacts>): PrFacts {
+	return {
+		files: ['src/routes/+page.svelte'],
+		verify: 'success',
+		verifyUrl: 'https://github.com/o/r/actions/runs/1',
+		behindMain: false,
+		conflicts: false,
+		verdict: 'approve',
+		verdictReason: '',
+		reviewInProgress: false,
+		closedAttempts: 0,
+		...overrides
+	};
+}
+
+describe('isAgentPr', () => {
+	test('a PR by the agents App with the label agent is an agent PR', () => {
+		expect(isAgentPr(AGENT_AUTHOR, ['agent'])).toBe(true);
+	});
+
+	test('a PR opened by a person is left alone, even with the label', () => {
+		expect(isAgentPr('valentinkorzun', ['agent'])).toBe(false);
+	});
+
+	test('a PR by the App without the label is left alone', () => {
+		expect(isAgentPr(AGENT_AUTHOR, [])).toBe(false);
+	});
+});
+
+describe('decide: gate merges only fully checked agent pull requests', () => {
+	test('all checks hold: merge', () => {
+		expect(decide(facts({}))).toEqual({ kind: 'merge' });
+	});
+
+	test('no verdict on the current head: start the reviewer', () => {
+		expect(decide(facts({ verdict: 'none' }))).toEqual({ kind: 'dispatch-review' });
+	});
+
+	test('no verdict on the current head while the reviewer runs: wait', () => {
+		expect(decide(facts({ verdict: 'none', reviewInProgress: true })).kind).toBe('wait');
+	});
+
+	test('branch behind main: update it before anything is reviewed or merged', () => {
+		expect(decide(facts({ behindMain: true }))).toEqual({ kind: 'update-branch' });
+		expect(decide(facts({ behindMain: true, verdict: 'none' }))).toEqual({
+			kind: 'update-branch'
+		});
+	});
+
+	test.each(['pending', 'missing'] as const)('Verify %s: wait', (verify) => {
+		expect(decide(facts({ verify })).kind).toBe('wait');
+	});
+});
+
+describe('decide: failed agent pull requests go back to the issue-worker', () => {
+	test('reviewer asks for changes: send back with its reason', () => {
+		expect(decide(facts({ verdict: 'changes', verdictReason: 'Missing test.' }))).toEqual({
+			kind: 'send-back',
+			reason: 'The PR reviewer asked for changes: Missing test.'
+		});
+	});
+
+	test('Verify fails: send back with a link to the run', () => {
+		expect(decide(facts({ verify: 'failure' }))).toEqual({
+			kind: 'send-back',
+			reason: 'Verify failed: https://github.com/o/r/actions/runs/1'
+		});
+	});
+
+	test('forbidden paths: send back with the list, even when everything else holds', () => {
+		expect(decide(facts({ files: ['src/a.ts', 'package.json', 'AGENTS.md'] }))).toEqual({
+			kind: 'send-back',
+			reason: 'It changes files agents may not change: package.json, AGENTS.md'
+		});
+	});
+
+	test('conflict with main: send back', () => {
+		expect(decide(facts({ conflicts: true }))).toEqual({
+			kind: 'send-back',
+			reason: 'It conflicts with main.'
+		});
+	});
+});
+
+describe('decide: agents give up instead of looping', () => {
+	test('reviewer rejects: give up with its reason', () => {
+		expect(decide(facts({ verdict: 'reject', verdictReason: 'Reject: wrong approach.' }))).toEqual({
+			kind: 'give-up',
+			reason: 'The PR reviewer rejected it: Reject: wrong approach.'
+		});
+	});
+
+	test('the second PR of an issue to be closed: give up instead of sending back', () => {
+		expect(decide(facts({ verify: 'failure', closedAttempts: 1 }))).toEqual({
+			kind: 'give-up',
+			reason: 'Verify failed: https://github.com/o/r/actions/runs/1'
+		});
+	});
+
+	test('the first PR of an issue to be closed: send back', () => {
+		expect(decide(facts({ verify: 'failure', closedAttempts: 0 })).kind).toBe('send-back');
+	});
+});
