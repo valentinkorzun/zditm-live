@@ -1,0 +1,54 @@
+schema: spec-driven
+
+context: |
+  zditm-live: a PWA for Szczecin public transport (buses and trams): departures at my stop,
+  a line's route on the map, live vehicle positions, favourites. Goal: more accurate and handier
+  than Google Maps and the QR codes at the stops.
+  Data: ZDiTM Szczecin REST API (https://www.zditm.szczecin.pl/en/zditm/for-developers),
+  /api/v2/* called straight from the browser: no key, CORS "*", honour Cache-Control/ETag.
+  v1 is deprecated (dies 2027-06-30), never use it. Rate limit: 100 req/min per IP, 304s count too.
+  All API times are UTC; show them in Europe/Warsaw.
+  A user's "stop" is a group of stop posts sharing one name (679 names, 1561 posts); the
+  departure-boards endpoint takes one post number, so a stop view fans out over its posts.
+  Map: MapLibre GL + OpenFreeMap tiles (no key); trajectories are GeoJSON straight from the API.
+  No own backend; a Cloudflare Worker only if rate limits force it.
+  Stack: SvelteKit 3 + adapter-static, TypeScript (strict), Vite, Vitest (browser mode),
+  Paraglide JS (i18n), @vite-pwa/sveltekit (withPwa); npm, Node 24 (.nvmrc).
+  Hosting: Cloudflare Workers static assets (wrangler.jsonc, no Worker code), built and deployed
+  by Cloudflare on every push to main; a subdomain of the owner's domain.
+  UI language: English first, i18n from day one; Polish and Ukrainian come later as agent tasks.
+  Process: TDD for every change. Phase B: the owner builds the base and MVP with Claude Code.
+  Phase A: GitHub Agentic Workflows (gh-aw) agents on z.ai GLM maintain and extend it, modelled
+  on casper-assistant-ai/alerty-pl: read-only agents, safe outputs, a deterministic merge gate.
+  The repo is the demo for a 20-minute team talk, so each step should be easy to show on a slide.
+
+# Project context (optional)
+# This is shown to AI when creating artifacts.
+# Add your tech stack, conventions, style guides, domain knowledge, etc.
+# Example:
+#   context: |
+#     Tech stack: TypeScript, React, Node.js
+#     We use conventional commits
+#     Domain: e-commerce platform
+
+# Per-artifact rules (optional)
+# Add custom rules for specific artifacts.
+# Example:
+#   rules:
+#     proposal:
+#       - Keep proposals under 500 words
+#       - Always include a "Non-goals" section
+#     tasks:
+#       - Break tasks into chunks of max 2 hours
+
+# Per-operation guidance (optional)
+# Add advisory guidance for how apply and archive work should be conducted.
+# This is separate from artifact rules above.
+# Example:
+#   operations:
+#     apply:
+#       guidance:
+#         - Keep test summaries concise
+#     archive:
+#       guidance:
+#         - Summarize the archive outcome before finishing
