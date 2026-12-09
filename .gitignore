@@ -1,0 +1,36 @@
+node_modules
+
+# Output
+.output
+.vercel
+.netlify
+.wrangler
+.cloudflare
+/.svelte-kit
+/build
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Env
+.env
+.env.*
+!.env.example
+!.env.test
+
+# Vite
+vite.config.js.timestamp-*
+vite.config.ts.timestamp-*
+
+# Claude Code personal settings
+.claude/settings.local.json
+
+# Vitest JSON reports written by the rtk wrapper
+.vitest/
+# Paraglide
+src/lib/paraglide
+project.inlang/cache/
+
+# Talk notes stay local
+/docs/talk-notes.md

@@ -1,0 +1,5 @@
+{
+	"$schema": "https://inlang.com/schema/inlang-message-format",
+	"app_tagline": "Live departures and vehicles for Szczecin buses and trams",
+	"data_source_label": "Data:"
+}

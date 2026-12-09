@@ -1,0 +1,12 @@
+# Cloudflare Pages response headers (https://developers.cloudflare.com/pages/configuration/headers/)
+
+# The service worker and manifest must always be revalidated, or users keep an old app shell.
+/sw.js
+  Cache-Control: no-cache
+
+/manifest.webmanifest
+  Cache-Control: no-cache
+
+# File names under /_app/immutable/ contain a content hash, so they never change.
+/_app/immutable/*
+  Cache-Control: public, max-age=31536000, immutable

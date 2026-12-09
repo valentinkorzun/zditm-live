@@ -1,0 +1,9 @@
+{
+	"$schema": "https://developers.cloudflare.com/workers/wrangler/configuration/schema.json",
+	"name": "zditm-live",
+	"compatibility_date": "2026-12-01",
+	// No `main`: the Worker serves build/ as static assets and runs no code of its own.
+	"assets": {
+		"directory": "./build"
+	}
+}

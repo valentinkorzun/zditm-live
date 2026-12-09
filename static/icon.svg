@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+	<!-- Placeholder icon: a tram front on a blue tile. Content stays inside the maskable safe zone. -->
+	<rect width="512" height="512" fill="#0b5fa5" />
+	<rect x="156" y="116" width="200" height="250" rx="36" fill="#ffffff" />
+	<rect x="180" y="146" width="152" height="96" rx="14" fill="#0b5fa5" />
+	<circle cx="200" cy="316" r="18" fill="#0b5fa5" />
+	<circle cx="312" cy="316" r="18" fill="#0b5fa5" />
+	<rect x="196" y="366" width="24" height="34" fill="#ffffff" />
+	<rect x="292" y="366" width="24" height="34" fill="#ffffff" />
+	<rect x="226" y="86" width="60" height="30" rx="6" fill="#ffffff" />
+</svg>
