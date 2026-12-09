@@ -19,7 +19,8 @@
 		"test:unit": "vitest --project client --project server",
 		"test": "npm run test:unit -- --run",
 		"test:build": "vite build && vitest --run --project build",
-		"generate-pwa-assets": "pwa-assets-generator"
+		"generate-pwa-assets": "pwa-assets-generator",
+		"verify": "npm run check && npm run lint && npm test && npm run test:build"
 	},
 	"devDependencies": {
 		"@eslint/js": "^10.0.1",
