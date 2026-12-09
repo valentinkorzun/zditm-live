@@ -13,8 +13,8 @@
 
 - [x] 3.1 `sv add ai-tools` (Claude Code, tools delivery, Svelte MCP remote, AGENTS.md)
 - [x] 3.2 Add a project section to `AGENTS.md`: commands (`npm run verify`), Node 24 via `.nvmrc`, Chromium for tests, `openspec/config.yaml` and `openspec/changes/`, read a package's README and `.d.ts` before configuring it
-- [ ] 3.3 `npm run verify` green with the new files
+- [x] 3.3 `npm run verify` green with the new files
 
 ## 4. Protect main
 
-- [ ] 4.1 Branch protection on `main`: block force pushes and deletion; confirm through the GitHub API
+- [x] 4.1 Branch protection on `main`: block force pushes and deletion; confirm through the GitHub API
