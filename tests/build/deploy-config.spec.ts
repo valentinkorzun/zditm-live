@@ -5,7 +5,12 @@ import { join, resolve } from 'node:path';
 const root = resolve(import.meta.dirname, '../..');
 const wranglerPath = join(root, 'wrangler.jsonc');
 
-type WranglerConfig = { name?: string; main?: string; assets?: { directory?: string } };
+type WranglerConfig = {
+	name?: string;
+	main?: string;
+	assets?: { directory?: string };
+	routes?: { pattern: string; custom_domain?: boolean }[];
+};
 
 /** wrangler.jsonc allows comments; strip whole-line `//` comments before parsing. */
 function readWranglerConfig(): WranglerConfig {
@@ -25,5 +30,14 @@ describe('Cloudflare deploy config', () => {
 			existsSync(join(root, config.assets!.directory!, 'index.html')),
 			'assets.directory should hold the built index.html'
 		).toBe(true);
+	});
+
+	it('serves the app on its own subdomain', () => {
+		const routes = readWranglerConfig().routes ?? [];
+
+		expect(routes).toContainEqual({
+			pattern: 'zditm-live.valentynkorzun.dev',
+			custom_domain: true
+		});
 	});
 });

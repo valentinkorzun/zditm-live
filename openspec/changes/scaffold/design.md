@@ -79,7 +79,8 @@ Same setup as the owner's `valentyn-site`. `wrangler.jsonc` names the Worker `zd
 points `assets.directory` at `./build`, with no `main`: the Worker serves files and runs no code.
 The public GitHub repo is connected to Cloudflare once in the dashboard; every push to `main`
 is built (`npm run build`) and deployed (`npx wrangler deploy`) by Cloudflare. The custom
-subdomain is attached in the dashboard by hand.
+subdomain `zditm-live.valentynkorzun.dev` is declared in `wrangler.jsonc` as a custom-domain
+route, so `wrangler deploy` attaches it (DNS record and certificate) with no dashboard step.
 Why: no Cloudflare credentials on a laptop or in GitHub secrets, and in phase A the merge gate
 only has to merge to `main` for a change to go live; agents never touch Cloudflare.
 Alternative: `wrangler pages deploy build` from the owner's machine, rejected: needs a local

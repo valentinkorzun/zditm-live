@@ -5,5 +5,7 @@
 	// No `main`: the Worker serves build/ as static assets and runs no code of its own.
 	"assets": {
 		"directory": "./build"
-	}
+	},
+	// `wrangler deploy` attaches the domain: DNS record and certificate, no dashboard step.
+	"routes": [{ "pattern": "zditm-live.valentynkorzun.dev", "custom_domain": true }]
 }
