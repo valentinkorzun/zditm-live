@@ -8,7 +8,7 @@ describe('home page', () => {
 	it('shows the app name as the main heading', async () => {
 		await render(HomePage);
 
-		await expect.element(page.getByRole('heading', { level: 1 })).toHaveTextContent('zditm-live');
+		await expect.element(page.getByRole('heading', { level: 1 })).toHaveTextContent('zditm-dead');
 	});
 
 	it('shows the tagline from the locale messages', async () => {
