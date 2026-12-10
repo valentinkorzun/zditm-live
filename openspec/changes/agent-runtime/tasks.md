@@ -34,7 +34,7 @@
 
 ## 6. Secrets (owner) and merge of this change
 
-- [ ] 6.1 Owner sets `ANTHROPIC_API_KEY` (separate z.ai key) with `gh aw secrets set`; `gh secret list` shows it
+- [x] 6.1 Owner sets `ANTHROPIC_API_KEY` (separate z.ai key, Personal Coding Plan tab) with `gh secret set`; `gh secret list` shows it
 - [ ] 6.2 This change is merged through a PR with Verify green (main is protected)
 
 ## 7. End-to-end proof
