@@ -1,0 +1,147 @@
+/**
+ * Agent PR gate (design decision 4): for every open agent PR, read the facts from the GitHub REST
+ * API, let `decide` pick one action, and carry it out. All judgement lives in the tested modules
+ * (facts.ts, decide.ts, plan.ts); this file only reads and writes.
+ *
+ * Usage: node scripts/agent-gate/run.ts [--dry-run]
+ * Env: GITHUB_TOKEN (reads; dispatch, comment, label, close), APP_TOKEN (merge, update-branch),
+ * GITHUB_REPOSITORY (owner/name; locally taken from the `origin` remote).
+ */
+import { execFileSync } from 'node:child_process';
+import { decide, isAgentPr } from './decide.ts';
+import { gatherFacts, VERIFY_CHECK, type Raw, type RawClosedPr, type RawRun } from './facts.ts';
+import { plan, type Call } from './plan.ts';
+
+type OpenPr = Raw['pr'] & { user: { login: string } | null; labels: { name: string }[] };
+
+const dryRun = process.argv.includes('--dry-run');
+const repo = process.env.GITHUB_REPOSITORY || repoFromOrigin();
+const tokens = { actions: process.env.GITHUB_TOKEN, app: process.env.APP_TOKEN };
+if (!tokens.actions) throw new Error('GITHUB_TOKEN is not set');
+
+function repoFromOrigin(): string {
+	const url = execFileSync('git', ['remote', 'get-url', 'origin'], { encoding: 'utf8' }).trim();
+	const match = /github\.com[:/](.+?)(?:\.git)?$/.exec(url);
+	if (!match) throw new Error(`Cannot read owner/name from origin: ${url}`);
+	return match[1];
+}
+
+async function api<T>(
+	path: string,
+	init: { method?: string; body?: unknown; token?: string } = {}
+): Promise<T> {
+	const res = await fetch(`https://api.github.com/repos/${repo}${path}`, {
+		method: init.method ?? 'GET',
+		headers: {
+			accept: 'application/vnd.github+json',
+			authorization: `Bearer ${init.token ?? tokens.actions}`,
+			'x-github-api-version': '2022-11-28',
+			...(init.body ? { 'content-type': 'application/json' } : {})
+		},
+		body: init.body ? JSON.stringify(init.body) : undefined
+	});
+	if (!res.ok)
+		throw new Error(`${init.method ?? 'GET'} ${path}: ${res.status} ${await res.text()}`);
+	return (res.status === 204 ? undefined : await res.json()) as T;
+}
+
+/** Every page of a list endpoint (`per_page=100`). */
+async function all<T>(path: string): Promise<T[]> {
+	const items: T[] = [];
+	for (let page = 1; ; page++) {
+		const sep = path.includes('?') ? '&' : '?';
+		const batch = await api<T[]>(`${path}${sep}per_page=100&page=${page}`);
+		items.push(...batch);
+		if (batch.length < 100) return items;
+	}
+}
+
+/** `mergeable` is null while GitHub computes it; ask once more after a short pause. */
+async function prDetail(number: number): Promise<Raw['pr']> {
+	const first = await api<Raw['pr']>(`/pulls/${number}`);
+	if (first.mergeable !== null) return first;
+	await new Promise((resolve) => setTimeout(resolve, 3000));
+	return api<Raw['pr']>(`/pulls/${number}`);
+}
+
+async function carryOut(call: Call): Promise<void> {
+	const token = tokens[call.token];
+	if (!token) throw new Error(`${call.token === 'app' ? 'APP_TOKEN' : 'GITHUB_TOKEN'} is not set`);
+	await api(call.path, { method: call.method, body: call.body, token });
+}
+
+async function main(): Promise<number> {
+	const open = await all<OpenPr>('/pulls?state=open');
+	const agentPrs = open.filter((p) =>
+		isAgentPr(
+			p.user?.login ?? '',
+			p.labels.map((l) => l.name)
+		)
+	);
+	console.log(`${repo}: ${open.length} open PRs, ${agentPrs.length} agent PRs.`);
+	if (agentPrs.length === 0) {
+		console.log('Nothing to do.');
+		return 0;
+	}
+
+	const reviewerRuns = (
+		await api<{ workflow_runs: RawRun[] }>(
+			'/actions/workflows/pr-reviewer.lock.yml/runs?per_page=20'
+		)
+	).workflow_runs;
+	const closedPrs = await all<RawClosedPr>('/pulls?state=closed');
+
+	let failed = 0;
+	for (const { number } of agentPrs) {
+		try {
+			const pr = await prDetail(number);
+			const head = pr.head.sha;
+			const [files, checks, compare, reviews] = await Promise.all([
+				all<Raw['files'][number]>(`/pulls/${number}/files`),
+				api<{ check_runs: Raw['checkRuns'] }>(
+					`/commits/${head}/check-runs?filter=latest&check_name=${encodeURIComponent(VERIFY_CHECK)}`
+				),
+				api<{ behind_by: number }>(`/compare/main...${head}`),
+				all<Raw['reviews'][number]>(`/pulls/${number}/reviews`)
+			]);
+			const gathered = gatherFacts({
+				pr,
+				files,
+				checkRuns: checks.check_runs,
+				behindBy: compare.behind_by,
+				reviews,
+				reviewerRuns,
+				closedPrs
+			});
+			if (gathered.kind === 'unknown') {
+				console.log(`#${number} ${head.slice(0, 7)}: wait (${gathered.reason})`);
+				continue;
+			}
+			const action = decide(gathered.facts);
+			const { issue, earlierAttempts } = gathered;
+			const calls = plan(action, { pr: number, head, issue, earlierAttempts });
+			const why = 'reason' in action ? ` (${action.reason})` : '';
+			console.log(`#${number} ${head.slice(0, 7)}: ${action.kind}${why}`);
+			for (const call of calls) {
+				console.log(`  ${dryRun ? 'would ' : ''}${call.method} ${call.path} [${call.token}]`);
+				if (!dryRun) await carryOut(call);
+			}
+			// The run list was read once; count this dispatch so later PRs wait their turn.
+			if (action.kind === 'dispatch-review') {
+				const at = new Date().toISOString();
+				reviewerRuns.unshift({
+					status: 'queued',
+					conclusion: null,
+					created_at: at,
+					updated_at: at
+				});
+			}
+		} catch (error) {
+			failed++;
+			console.error(`#${number}: ${error instanceof Error ? error.message : String(error)}`);
+		}
+	}
+	return failed === 0 ? 0 : 1;
+}
+
+process.exitCode = await main();

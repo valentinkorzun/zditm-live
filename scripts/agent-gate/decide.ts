@@ -1,0 +1,78 @@
+import { forbiddenFiles } from './paths.ts';
+import type { Verdict } from './verdict.ts';
+
+/** Agent PRs are opened by the agents' GitHub App (design decision 2). */
+export const AGENT_AUTHOR = 'zditm-live-agents[bot]';
+
+/** Closed unmerged agent PRs per issue before it is given up (spec "Agents give up…"). */
+export const MAX_ATTEMPTS = 2;
+
+/** What the gate knows about one agent PR's current head. */
+export type PrFacts = {
+	files: string[];
+	verify: 'success' | 'failure' | 'pending' | 'missing';
+	verifyUrl: string;
+	behindMain: boolean;
+	conflicts: boolean;
+	verdict: Verdict;
+	verdictReason: string;
+	reviewInProgress: boolean;
+	/** The PR reviewer's last two runs died fast (design decision 11); retry at `reviewerRetryAt`. */
+	reviewerRefused: boolean;
+	/** UTC HH:MM of the next dispatch while the reviewer is refused; '' otherwise. */
+	reviewerRetryAt: string;
+	/** Closed unmerged agent PRs of the linked issue, not counting this one. */
+	closedAttempts: number;
+};
+
+export type Action =
+	| { kind: 'wait'; reason: string }
+	| { kind: 'dispatch-review' }
+	| { kind: 'update-branch' }
+	| { kind: 'merge' }
+	| { kind: 'send-back'; reason: string }
+	| { kind: 'give-up'; reason: string };
+
+/** The gate takes only PRs the App opened with the label `agent`; people's PRs are left alone. */
+export function isAgentPr(author: string, labels: readonly string[]): boolean {
+	return author === AGENT_AUTHOR && labels.includes('agent');
+}
+
+/** Closing this PR would be the issue's last allowed attempt: give up instead of sending back. */
+function sendBack(f: PrFacts, reason: string): Action {
+	return f.closedAttempts + 1 >= MAX_ATTEMPTS
+		? { kind: 'give-up', reason }
+		: { kind: 'send-back', reason };
+}
+
+/**
+ * One action for one agent PR (spec agent-pipeline: "Gate merges only fully checked…",
+ * "Failed agent pull requests go back…", "Agents give up…").
+ */
+export function decide(f: PrFacts): Action {
+	const forbidden = forbiddenFiles(f.files);
+	if (forbidden.length > 0) {
+		return sendBack(f, `It changes files agents may not change: ${forbidden.join(', ')}`);
+	}
+	if (f.conflicts) return sendBack(f, 'It conflicts with main.');
+	if (f.verify === 'failure') return sendBack(f, `Verify failed: ${f.verifyUrl}`);
+	if (f.verify !== 'success') return { kind: 'wait', reason: `Verify is ${f.verify}.` };
+	if (f.verdict === 'reject') {
+		return { kind: 'give-up', reason: `The PR reviewer rejected it: ${f.verdictReason}` };
+	}
+	if (f.verdict === 'changes') {
+		return sendBack(f, `The PR reviewer asked for changes: ${f.verdictReason}`);
+	}
+	if (f.behindMain) return { kind: 'update-branch' };
+	if (f.verdict === 'none') {
+		if (f.reviewInProgress) return { kind: 'wait', reason: 'The PR reviewer is running.' };
+		if (f.reviewerRefused) {
+			return {
+				kind: 'wait',
+				reason: `The PR reviewer failed twice in a row within minutes; next try at ${f.reviewerRetryAt} UTC.`
+			};
+		}
+		return { kind: 'dispatch-review' };
+	}
+	return { kind: 'merge' };
+}
