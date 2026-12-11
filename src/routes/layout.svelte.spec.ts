@@ -1,7 +1,8 @@
 import { page } from 'vitest/browser';
 import { createRawSnippet } from 'svelte';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 import { render } from 'vitest-browser-svelte';
+import { localStorageKey } from '#lib/paraglide/runtime.js';
 import Layout from './+layout.svelte';
 
 const pageContent = createRawSnippet(() => ({ render: () => '<p>page content</p>' }));
@@ -9,6 +10,11 @@ const pageContent = createRawSnippet(() => ({ render: () => '<p>page content</p>
 const props = { children: pageContent, params: {}, data: {} };
 
 describe('root layout', () => {
+	// Paraglide keeps the resolved locale in localStorage; leave nothing behind for the next test.
+	afterEach(() => {
+		localStorage.clear();
+	});
+
 	it('credits ZDiTM Szczecin as the data source with a link to its developer page', async () => {
 		await render(Layout, props);
 
@@ -24,5 +30,12 @@ describe('root layout', () => {
 		await render(Layout, props);
 
 		await expect.element(page.getByText('page content')).toBeInTheDocument();
+	});
+
+	it('declares the active locale in the lang attribute of <html>', async () => {
+		localStorage.setItem(localStorageKey, 'pl');
+		await render(Layout, props);
+
+		expect(document.documentElement.lang).toBe('pl');
 	});
 });
