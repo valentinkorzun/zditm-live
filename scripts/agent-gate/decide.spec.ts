@@ -17,6 +17,7 @@ function facts(overrides: Partial<PrFacts>): PrFacts {
 		issueProblem: '',
 		reviewTries: 0,
 		ownerNotified: false,
+		quotaHold: '',
 		...overrides
 	};
 }
@@ -157,5 +158,32 @@ describe('decide: gate stops after two reviews of one head without a verdict', (
 	test('a running reviewer is still waited for, not reported to the owner', () => {
 		const f = facts({ verdict: 'none', reviewTries: 2, reviewInProgress: true });
 		expect(decide(f)).toEqual({ kind: 'wait', reason: 'The PR reviewer is running.' });
+	});
+});
+
+describe('decide: the gate holds the reviewer during a quota hole (zai-quota-gate 5)', () => {
+	const quotaHold =
+		'The z.ai quota is 95% used; the reviewer stops at 90%. It resets at 14:45 UTC.';
+
+	test('where it would dispatch the reviewer, it waits with the quota reason', () => {
+		expect(decide(facts({ verdict: 'none', quotaHold }))).toEqual({
+			kind: 'wait',
+			reason: quotaHold
+		});
+	});
+
+	test('a second try is held too, so the hole does not spend it', () => {
+		expect(decide(facts({ verdict: 'none', reviewTries: 1, quotaHold }))).toEqual({
+			kind: 'wait',
+			reason: quotaHold
+		});
+	});
+
+	test('the hold changes nothing else: a PR with a verdict still merges', () => {
+		expect(decide(facts({ verdict: 'approve', quotaHold }))).toEqual({ kind: 'merge' });
+	});
+
+	test('a failed Verify still goes back to the worker', () => {
+		expect(decide(facts({ verify: 'failure', verdict: 'none', quotaHold })).kind).toBe('send-back');
 	});
 });

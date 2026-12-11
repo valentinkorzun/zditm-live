@@ -12,7 +12,36 @@ on:
     workflows: ['CI']
     types: [completed]
     branches: [main]
-if: ${{ github.event.workflow_run.conclusion == 'failure' }}
+  steps:
+    # z.ai quota (change zai-quota-gate): skip the run when the account's 5-hour quota is used up
+    # to this agent's limit, instead of dying mid-run on 429 [1308]. The same script in every z.ai
+    # workflow, only LIMIT differs (scripts/agent-gate/quota.ts, workflows.spec.ts).
+    - name: z.ai quota
+      id: zai_quota
+      continue-on-error: true
+      env:
+        ZAI_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+        LIMIT: '70'
+      run: |
+        set -u
+        r=$(curl -sS -m 20 -H "Authorization: $ZAI_KEY" https://api.z.ai/api/monitor/usage/quota/limit) || { echo "z.ai quota not read; the run goes on"; exit 0; }
+        printf '%s' "$r" | python3 -I -c '
+        import datetime, json, os, sys
+        try:
+            ls = [l for l in json.load(sys.stdin)["data"]["limits"] if l.get("type") == "TOKENS_LIMIT"]
+            top = max(ls, key=lambda l: l["percentage"])
+            pct, reset = int(top["percentage"]), int(top.get("nextResetTime") or 0)
+        except Exception:
+            print("no token limit in the z.ai answer; the run goes on")
+            sys.exit(0)
+        at = datetime.datetime.fromtimestamp(reset / 1000, datetime.timezone.utc).strftime("%H:%M")
+        limit = int(os.environ["LIMIT"])
+        if pct >= limit:
+            print(f"::notice title=z.ai quota::5-hour quota {pct}% used, this agent stops at {limit}%; resets at {at} UTC; run skipped")
+            sys.exit(1)
+        print(f"z.ai 5-hour quota {pct}% used (limit {limit}%, resets at {at} UTC); the run goes on")
+        '
+if: ${{ github.event.workflow_run.conclusion == 'failure' && needs.pre_activation.outputs.zai_quota_result == 'success' }}
 permissions:
   actions: read
   contents: read

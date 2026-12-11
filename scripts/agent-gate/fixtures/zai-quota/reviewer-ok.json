@@ -1,0 +1,7 @@
+{
+	"code": 200,
+	"success": true,
+	"data": {
+		"limits": [{ "type": "TOKENS_LIMIT", "percentage": 85, "nextResetTime": 1797172530000 }]
+	}
+}

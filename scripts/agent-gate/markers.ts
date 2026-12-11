@@ -12,8 +12,13 @@ export const MAX_REVIEW_TRIES = 2;
 const DISPATCHED = 'Agent PR gate: reviewer dispatched for';
 const NEEDS_OWNER = 'Agent PR gate: no reviewer verdict for';
 
-export function reviewDispatched(head: string, tryNumber: number): string {
-	return `${DISPATCHED} ${head} (try ${tryNumber} of ${MAX_REVIEW_TRIES})`;
+/**
+ * The marker for one reviewer dispatch. `afterSkip`: the previous gate run for this head was
+ * skipped by the z.ai quota and not counted, so the try number repeats (zai-quota-gate 5).
+ */
+export function reviewDispatched(head: string, tryNumber: number, afterSkip = false): string {
+	const note = afterSkip ? '; the previous run was skipped by the z.ai quota' : '';
+	return `${DISPATCHED} ${head} (try ${tryNumber} of ${MAX_REVIEW_TRIES}${note})`;
 }
 
 export function isReviewDispatched(body: string, head: string): boolean {

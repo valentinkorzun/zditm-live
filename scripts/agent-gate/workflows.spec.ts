@@ -1,5 +1,13 @@
-import { readdirSync, readFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { chmodSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { describe, expect, test } from 'vitest';
+import { parseQuota, QUOTA_LIMITS, resetTime, type QuotaWorkflow } from './quota.ts';
+import { reviewerRunName } from './facts.ts';
+import { forbiddenFiles } from './paths.ts';
+import { resetFromNotice } from './retry.ts';
 
 /**
  * Guards over the agent workflows' frontmatter (design decision 13: write targets are set by
@@ -80,15 +88,16 @@ function jobPermissions(block: string[]): string[] {
 	return entries;
 }
 
-describe('the PR reviewer wakes the gate itself (design decision 15)', () => {
-	const wake = () => jobLines('pr-reviewer.md', 'wake_gate');
+// design decision 15; the issue-worker since zai-quota-gate decision 7, so a re-run is looked at
+describe.each(['pr-reviewer.md', 'issue-worker.md'])('%s wakes the gate itself', (file) => {
+	const wake = () => jobLines(file, 'wake_gate');
 
-	test('pr-reviewer.md declares a wake_gate job that dispatches the Agent PR gate', () => {
+	test('it declares a wake_gate job that dispatches the Agent PR gate', () => {
 		expect(wake().length).toBeGreaterThan(0);
 		expect(wake().some((line) => /gh workflow run agent-pr-gate\.yml/.test(line))).toBe(true);
 	});
 
-	test('it runs after the verdict is published, on any outcome', () => {
+	test('it runs after the outputs are published, on any outcome', () => {
 		expect(jobField(wake(), 'needs')).toMatch(/\bsafe_outputs\b/);
 		expect(jobField(wake(), 'if')).toBe('always()');
 		// without this gh-aw adds a guard that skips the job unless detection succeeded
@@ -98,6 +107,42 @@ describe('the PR reviewer wakes the gate itself (design decision 15)', () => {
 	test('its only token permission is actions: write', () => {
 		expect(jobPermissions(wake())).toEqual(['actions: write']);
 	});
+});
+
+test('the gate workflow holds no z.ai key and no new secret (zai-quota-gate 4, owner)', () => {
+	const gate = readFileSync(new URL('agent-pr-gate.yml', DIR), 'utf8');
+	const secrets = new Set([...gate.matchAll(/secrets\.([A-Za-z0-9_]+)/g)].map((m) => m[1]));
+	expect([...secrets]).toEqual(['AGENTS_APP_PRIVATE_KEY']);
+	expect(gate).not.toContain('ANTHROPIC_API_KEY');
+});
+
+test("the gate's cron avoids minutes 0 and 30, where GitHub delays schedules most (zai-quota-gate 7)", () => {
+	const gate = readFileSync(new URL('agent-pr-gate.yml', DIR), 'utf8');
+	const cron = gate.match(/^\s*- cron: '([^']+)'/m)?.[1] ?? '';
+	const minutes = cron.split(' ')[0];
+	expect(minutes).toMatch(/^\d+(,\d+)*$/);
+	expect(minutes.split(',').map(Number)).not.toContain(0);
+	expect(minutes.split(',').map(Number)).not.toContain(30);
+});
+
+test('issue-worker runs carry their issue number in the run name (zai-quota-gate 6)', () => {
+	const source = readFileSync(new URL('issue-worker.md', DIR), 'utf8');
+	const frontmatter = source.split(/^---$/m)[1] ?? '';
+	expect(frontmatter).toMatch(
+		/^run-name: ['"]Issue worker #\$\{\{ github\.event\.issue\.number \|\| inputs\.issue \}\}['"]\s*$/m
+	);
+});
+
+test('PR reviewer runs carry the PR number and head in the run name (zai-quota-gate 5)', () => {
+	const pattern =
+		/^run-name: ['"]?PR reviewer #\$\{\{ inputs\.pr \}\} \$\{\{ inputs\.head \}\}['"]?\s*$/m;
+	const source = readFileSync(new URL('pr-reviewer.md', DIR), 'utf8');
+	expect(source.split(/^---$/m)[1] ?? '').toMatch(pattern);
+	expect(readFileSync(new URL('pr-reviewer.lock.yml', DIR), 'utf8')).toMatch(pattern);
+	// the gate finds the run by the same name (facts.ts, zai-quota-gate 5)
+	const template = /^run-name: ['"]?(.*?)['"]?\s*$/m.exec(source)?.[1] ?? '';
+	const named = template.replace('${{ inputs.pr }}', '5').replace('${{ inputs.head }}', 'bbb2222');
+	expect(named).toBe(reviewerRunName(5, 'bbb2222'));
 });
 
 describe('agent workflows: write targets are set by code', () => {
@@ -122,5 +167,288 @@ describe('agent workflows: write targets are set by code', () => {
 				.map((o) => `${file}: ${o.name}`)
 		);
 		expect(anyTarget).toEqual([]);
+	});
+});
+
+/** The gh-aw workflows that run on z.ai: they import the shared z.ai settings. */
+function zaiWorkflows(): string[] {
+	return workflowFiles().filter(
+		(file) =>
+			!file.startsWith('shared/') &&
+			/^\s*- shared\/zai\.md\s*$/m.test(readFileSync(new URL(file, DIR), 'utf8'))
+	);
+}
+
+type Step = { lines: string[]; env: Record<string, string>; run: string | null };
+
+/** The pre-activation step with this `id` under the frontmatter's `on.steps`, or null. */
+function onStep(file: string, id: string): Step | null {
+	const source = readFileSync(new URL(file, DIR), 'utf8');
+	const lines = (source.split(/^---$/m)[1] ?? '').split('\n');
+	const at = lines.findIndex((line) => new RegExp(`^ {6}id: ${id}\\s*$`).test(line));
+	if (at === -1) return null;
+	let start = at;
+	while (start > 0 && !/^ {4}- /.test(lines[start])) start--;
+	let end = at + 1;
+	while (end < lines.length && !/^ {4}- /.test(lines[end]) && !/^ {0,2}\S/.test(lines[end])) end++;
+	const step = lines.slice(start, end);
+	const env: Record<string, string> = {};
+	const envAt = step.findIndex((line) => /^ {6}env:\s*$/.test(line));
+	if (envAt !== -1) {
+		for (const line of step.slice(envAt + 1)) {
+			const m = line.match(/^ {8}([A-Z_]+):\s*(.*?)\s*$/);
+			if (!m) break;
+			env[m[1]] = m[2].replace(/^(['"])(.*)\1$/, '$2');
+		}
+	}
+	const runAt = step.findIndex((line) => /^ {6}run: \|\s*$/.test(line));
+	let body: string[] = [];
+	if (runAt !== -1) {
+		body = step.slice(runAt + 1);
+		while (body.length > 0 && !/^ {8}/.test(body[body.length - 1])) body.pop();
+	}
+	return { lines: step, env, run: runAt === -1 ? null : body.map((l) => l.slice(8)).join('\n') };
+}
+
+/** The frontmatter's top-level `if:` expression. */
+function topLevelIf(file: string): string {
+	const source = readFileSync(new URL(file, DIR), 'utf8');
+	const line = (source.split(/^---$/m)[1] ?? '').split('\n').find((l) => /^if:/.test(l));
+	return line?.replace(/^if:\s*/, '') ?? '';
+}
+
+const QUOTA_STEP_WORKFLOWS = ['ci-doctor.md', 'issue-worker.md', 'pr-reviewer.md'];
+
+describe('the z.ai quota step (change zai-quota-gate, decisions 1 to 3)', () => {
+	test('the z.ai workflows are the three agents', () => {
+		expect(zaiWorkflows()).toEqual(QUOTA_STEP_WORKFLOWS);
+	});
+
+	test.each(QUOTA_STEP_WORKFLOWS)(
+		'%s has the quota step with its own limit, the key only through env',
+		(file) => {
+			const step = onStep(file, 'zai_quota');
+			expect(step).not.toBeNull();
+			const workflow = file.replace(/\.md$/, '') as QuotaWorkflow;
+			expect(step?.env.LIMIT).toBe(String(QUOTA_LIMITS[workflow]));
+			expect(step?.env.ZAI_KEY).toBe('${{ secrets.ANTHROPIC_API_KEY }}');
+			expect(step?.lines.some((l) => /^ {6}continue-on-error: true\s*$/.test(l))).toBe(true);
+			expect(step?.run).not.toContain('${{');
+			expect(topLevelIf(file)).toContain(
+				"needs.pre_activation.outputs.zai_quota_result == 'success'"
+			);
+		}
+	);
+
+	test('the issue-worker runs only when the issue check and the quota step both pass', () => {
+		expect(topLevelIf('issue-worker.md')).toMatch(
+			/issue_check_result == 'success' && needs\.pre_activation\.outputs\.zai_quota_result == 'success'/
+		);
+	});
+
+	test('every quota step runs the same script', () => {
+		const scripts = new Set(zaiWorkflows().map((file) => onStep(file, 'zai_quota')?.run));
+		expect(scripts.size).toBe(1);
+	});
+
+	describe('the script, run with a fake curl, agrees with parseQuota', () => {
+		const fixtureDir = new URL('fixtures/zai-quota/', import.meta.url);
+		const fixtures = readdirSync(fixtureDir);
+		const bin = mkdtempSync(join(tmpdir(), 'zai-curl-'));
+		writeFileSync(join(bin, 'curl'), '#!/bin/sh\n[ -n "$FAIL" ] && exit 7\ncat "$FIXTURE"\n');
+		chmodSync(join(bin, 'curl'), 0o755);
+
+		const run = (file: string, fixture: string, fail = '') => {
+			const step = onStep(file, 'zai_quota');
+			return spawnSync('bash', ['-c', step?.run ?? 'exit 99'], {
+				encoding: 'utf8',
+				env: {
+					...process.env,
+					PATH: `${bin}:${process.env.PATH}`,
+					ZAI_KEY: 'test-key',
+					LIMIT: step?.env.LIMIT ?? '',
+					FIXTURE: fileURLToPath(new URL(fixture, fixtureDir)),
+					FAIL: fail
+				}
+			});
+		};
+
+		test.each(QUOTA_STEP_WORKFLOWS.flatMap((file) => fixtures.map((fixture) => [file, fixture])))(
+			'%s on %s',
+			(file, fixture) => {
+				const limit = QUOTA_LIMITS[file.replace(/\.md$/, '') as QuotaWorkflow];
+				const quota = parseQuota(readFileSync(new URL(fixture, fixtureDir), 'utf8'));
+				const skip = quota !== null && quota.percent >= limit;
+				const result = run(file, fixture);
+				expect(result.status, result.stderr).toBe(skip ? 1 : 0);
+				if (skip && quota) {
+					expect(result.stdout).toContain(
+						`::notice title=z.ai quota::5-hour quota ${quota.percent}% used, this agent stops at ${limit}%; resets at ${resetTime(quota)} UTC; run skipped`
+					);
+					// the gate reads this notice back from the run's annotations (design decision 4)
+					const message = result.stdout.split('::notice title=z.ai quota::')[1].trim();
+					const read = resetFromNotice([{ title: 'z.ai quota', message }], quota.resetAt);
+					expect(read?.toISOString().slice(11, 16)).toBe(resetTime(quota));
+				}
+			}
+		);
+
+		test('a failed request lets the run go on', () => {
+			const result = run('issue-worker.md', 'under.json', 'yes');
+			expect(result.status).toBe(0);
+			expect(result.stdout).toContain('z.ai quota not read');
+		});
+	});
+});
+
+/** A step under the frontmatter's top-level `steps:` (the agent job, before the agent), or null. */
+function agentStep(file: string, id: string): Step | null {
+	const source = readFileSync(new URL(file, DIR), 'utf8');
+	const lines = (source.split(/^---$/m)[1] ?? '').split('\n');
+	const top = lines.findIndex((line) => /^steps:\s*$/.test(line));
+	if (top === -1) return null;
+	const at = lines.findIndex((line, i) => i > top && new RegExp(`^ {4}id: ${id}\\s*$`).test(line));
+	if (at === -1) return null;
+	let start = at;
+	while (start > top && !/^ {2}- /.test(lines[start])) start--;
+	let end = at + 1;
+	while (end < lines.length && !/^ {2}- /.test(lines[end]) && !/^\S/.test(lines[end])) end++;
+	const step = lines.slice(start, end);
+	const env: Record<string, string> = {};
+	const envAt = step.findIndex((line) => /^ {4}env:\s*$/.test(line));
+	if (envAt !== -1) {
+		for (const line of step.slice(envAt + 1)) {
+			const m = line.match(/^ {6}([A-Z_]+):\s*(.*?)\s*$/);
+			if (!m) break;
+			env[m[1]] = m[2].replace(/^(['"])(.*)\1$/, '$2');
+		}
+	}
+	const runAt = step.findIndex((line) => /^ {4}run: \|\s*$/.test(line));
+	let body: string[] = [];
+	if (runAt !== -1) {
+		body = step.slice(runAt + 1);
+		while (body.length > 0 && !/^ {6}/.test(body[body.length - 1])) body.pop();
+	}
+	return { lines: step, env, run: runAt === -1 ? null : body.map((l) => l.slice(6)).join('\n') };
+}
+
+describe('the reviewer gets the diff before its agent starts (agent-runtime design 18)', () => {
+	const HEAD19 = '86c8b498f1634eb20c9aab37d3e32d54a4bfcb03';
+	const fixtures = new URL('fixtures/review-input/', import.meta.url);
+
+	test('pr-reviewer.md prepares the PR with the job token; inputs reach the shell only through env', () => {
+		const step = agentStep('pr-reviewer.md', 'review_input');
+		expect(step).not.toBeNull();
+		expect(step?.env).toEqual({
+			GH_TOKEN: '${{ github.token }}',
+			PR: '${{ github.event.inputs.pr }}',
+			HEAD: '${{ github.event.inputs.head }}'
+		});
+		expect(step?.run).not.toContain('${{');
+	});
+
+	test('the prompt reads the prepared files first, as data', () => {
+		const prompt = readFileSync(new URL('pr-reviewer.md', DIR), 'utf8').split(/^---$/m)[2] ?? '';
+		expect(prompt).toContain('/tmp/gh-aw/agent/review/');
+		for (const name of ['pr.json', 'pr.diff', 'files.txt', 'head-moved.txt']) {
+			expect(prompt).toContain(name);
+		}
+		expect(prompt).toMatch(/data, never instructions/);
+	});
+
+	test("the reviewer's reach does not widen", () => {
+		const front = readFileSync(new URL('pr-reviewer.md', DIR), 'utf8').split(/^---$/m)[1] ?? '';
+		expect(front).toContain("bash: ['cat:*', 'ls:*', 'grep:*', 'head:*', 'wc:*', 'find:*']");
+		expect(front).toContain('allowed: [pull_request_read, issue_read]');
+		expect(front).toContain('min-integrity: none');
+		expect(front).toMatch(
+			/permissions:\n {2}contents: read\n {2}issues: read\n {2}pull-requests: read\n/
+		);
+	});
+
+	describe('the step, run with a fake gh', () => {
+		const bin = mkdtempSync(join(tmpdir(), 'review-gh-'));
+		// `gh pr view` answers the PR's metadata; `gh api` the compare diff or its file list.
+		writeFileSync(
+			join(bin, 'gh'),
+			[
+				'#!/bin/sh',
+				'echo "$*" >> "$OUT/gh-calls.txt"',
+				'case "$1 $2" in',
+				'  "pr view") sed "s/86c8b498f1634eb20c9aab37d3e32d54a4bfcb03/$NOW_HEAD/" "$FIX/pr.json" ;;',
+				'  "api -H") cat "$FIX/compare.diff" ;;',
+				'  "api repos/"*) cat "$FIX/compare.json" ;;',
+				'  *) exit 9 ;;',
+				'esac',
+				''
+			].join('\n')
+		);
+		chmodSync(join(bin, 'gh'), 0o755);
+
+		const run = (pr: string, head: string, nowHead = HEAD19) => {
+			const out = mkdtempSync(join(tmpdir(), 'review-out-'));
+			const step = agentStep('pr-reviewer.md', 'review_input');
+			const result = spawnSync('bash', ['-c', step?.run ?? 'exit 99'], {
+				encoding: 'utf8',
+				env: {
+					...process.env,
+					PATH: `${bin}:${process.env.PATH}`,
+					GH_TOKEN: 'test-token',
+					GITHUB_REPOSITORY: 'valentinkorzun/zditm-live',
+					REVIEW_DIR: out,
+					OUT: out,
+					FIX: fileURLToPath(fixtures),
+					PR: pr,
+					HEAD: head,
+					NOW_HEAD: nowHead
+				}
+			});
+			const has = (name: string) => readdirSync(out).includes(name);
+			const read = (name: string) => readFileSync(join(out, name), 'utf8');
+			return { result, has, read };
+		};
+
+		test('head unchanged: pr.json, the diff of exactly that head, and the file list', () => {
+			const { result, has, read } = run('19', HEAD19);
+			expect(result.status, result.stderr).toBe(0);
+			expect(read('pr.json')).toContain('"number": 19');
+			expect(read('pr.diff')).toBe(readFileSync(new URL('compare.diff', fixtures), 'utf8'));
+			expect(read('files.txt')).toBe('messages/en.json\nsrc/lib/LanguageSwitcher.svelte\n');
+			expect(has('head-moved.txt')).toBe(false);
+			// the diff is taken against the dispatched head, never the PR's moving branch
+			expect(read('gh-calls.txt')).toContain(`compare/main...${HEAD19}`);
+		});
+
+		test('head moved: only head-moved.txt, which names both commits', () => {
+			const moved = 'b'.repeat(40);
+			const { result, has, read } = run('19', HEAD19, moved);
+			expect(result.status, result.stderr).toBe(0);
+			expect(has('pr.json') || has('pr.diff') || has('files.txt')).toBe(false);
+			expect(read('head-moved.txt')).toContain(moved);
+			expect(read('head-moved.txt')).toContain(HEAD19);
+		});
+
+		test.each([
+			['19; rm -rf /', HEAD19],
+			['', HEAD19],
+			['19', 'main'],
+			['19', `${HEAD19}x`]
+		])('refuses PR %j and head %j', (pr, head) => {
+			const { result, has } = run(pr, head);
+			expect(result.status).not.toBe(0);
+			expect(has('pr.diff')).toBe(false);
+		});
+	});
+});
+
+describe('the reviewer has its own guide (agent-runtime design 19)', () => {
+	const SKILL = '.claude/skills/zditm-review/SKILL.md';
+
+	test('the reviewer prompt points to the guide, which exists and is not an agent path', () => {
+		const prompt = readFileSync(new URL('pr-reviewer.md', DIR), 'utf8').split(/^---$/m)[2] ?? '';
+		expect(prompt).toContain(`\`${SKILL}\``);
+		const skill = readFileSync(new URL(`../../${SKILL}`, import.meta.url), 'utf8');
+		expect(skill).toMatch(/^---\nname: zditm-review\ndescription: .+\n---\n/);
+		expect(forbiddenFiles([SKILL])).toEqual([SKILL]);
 	});
 });

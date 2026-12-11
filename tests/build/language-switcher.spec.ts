@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { chromium, type Page } from 'playwright';
+import { chromium, type BrowserContext, type Page } from 'playwright';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { preview, type PreviewServer } from 'vite';
 
@@ -28,6 +28,33 @@ async function untilPageIsIn(target: Page, locale: string): Promise<void> {
 			document.documentElement.lang === locale && document.body.innerText.includes(tagline),
 		{ tagline: app_tagline, locale }
 	);
+}
+
+/**
+ * Delays the app's scripts, as a busy runner does. The prerendered page is complete before they
+ * run: SvelteKit starts the app with a dynamic import(), which the `load` event does not wait for.
+ * Without the delay, a click before the app has started passes or fails by chance (CI run
+ * 48821260235 timed out on it).
+ */
+async function slowAppScripts(context: BrowserContext): Promise<void> {
+	await context.route('**/_app/immutable/**', async (route) => {
+		await new Promise((done) => setTimeout(done, 300));
+		await route.continue();
+	});
+}
+
+/**
+ * Waits until the app has started on `target`, so a click reaches the switcher. The layout
+ * registers the service worker in `onMount`, which runs after the switcher inside it is hydrated.
+ * The check polls inside `evaluate`, which awaits promises: `waitForFunction` takes the promise an
+ * async predicate returns as a truthy value and resolves at once.
+ */
+async function untilAppStarted(target: Page): Promise<void> {
+	await target.evaluate(async () => {
+		while ((await navigator.serviceWorker.getRegistration()) === undefined) {
+			await new Promise((done) => setTimeout(done, 50));
+		}
+	});
 }
 
 let server: PreviewServer | undefined;
@@ -68,11 +95,14 @@ describe('language switcher in the built app', () => {
 			try {
 				// The browser prefers a language the app does not ship, so the visit starts in English.
 				const context = await browser.newContext({ locale: 'de-DE' });
+				await slowAppScripts(context);
 				const firstVisit = await context.newPage();
 				await firstVisit.goto(origin);
 				await untilPageIsIn(firstVisit, 'en');
 				expect(await pressed(firstVisit, 'EN')).toBe('true');
 
+				// The prerendered page is English already; click only once the app can hear it.
+				await untilAppStarted(firstVisit);
 				await firstVisit.getByRole('button', { name: 'PL', exact: true }).click();
 
 				await untilPageIsIn(firstVisit, 'pl');
