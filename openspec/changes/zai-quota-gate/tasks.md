@@ -30,7 +30,7 @@
 
 ## 4. Worker re-run (TDD)
 
-- [ ] 4.1 `issue-worker.md`: `run-name: "Issue worker #${{ github.event.issue.number ||
+- [x] 4.1 `issue-worker.md`: `run-name: "Issue worker #${{ github.event.issue.number ||
       inputs.issue }}"`, and a `wake_gate` job as in `pr-reviewer.md`; guard tests for both (the
       existing `wake_gate` test covers both workflows)
 - [ ] 4.2 `scripts/agent-gate/retry.ts`: `classifyRun` (quota-skipped, z.ai 429, other) from the

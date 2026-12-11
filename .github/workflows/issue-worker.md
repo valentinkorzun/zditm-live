@@ -78,6 +78,9 @@ on:
         print(f"z.ai 5-hour quota {pct}% used (limit {limit}%, resets at {at} UTC); the run goes on")
         '
 if: ${{ needs.pre_activation.outputs.issue_check_result == 'success' && needs.pre_activation.outputs.zai_quota_result == 'success' }}
+# The run list then says which issue a run was for; the gate re-runs a run the quota stopped
+# (change zai-quota-gate, decision 6).
+run-name: 'Issue worker #${{ github.event.issue.number || inputs.issue }}'
 permissions:
   contents: read
   issues: read
@@ -158,6 +161,23 @@ safe-outputs:
   noop:
     report-as-issue: false
 timeout-minutes: 40
+# A run dispatched with GITHUB_TOKEN fires no workflow_run, so the worker wakes the gate itself
+# when it ends, also when it was skipped (change zai-quota-gate, decision 7; as the PR reviewer).
+jobs:
+  wake_gate:
+    needs: [agent, detection, safe_outputs]
+    detection-gate: status-only
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    steps:
+      - name: Wake the Agent PR gate
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: gh workflow run agent-pr-gate.yml
 ---
 
 # Issue worker

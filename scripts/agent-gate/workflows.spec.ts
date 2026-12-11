@@ -85,15 +85,16 @@ function jobPermissions(block: string[]): string[] {
 	return entries;
 }
 
-describe('the PR reviewer wakes the gate itself (design decision 15)', () => {
-	const wake = () => jobLines('pr-reviewer.md', 'wake_gate');
+// design decision 15; the issue-worker since zai-quota-gate decision 7, so a re-run is looked at
+describe.each(['pr-reviewer.md', 'issue-worker.md'])('%s wakes the gate itself', (file) => {
+	const wake = () => jobLines(file, 'wake_gate');
 
-	test('pr-reviewer.md declares a wake_gate job that dispatches the Agent PR gate', () => {
+	test('it declares a wake_gate job that dispatches the Agent PR gate', () => {
 		expect(wake().length).toBeGreaterThan(0);
 		expect(wake().some((line) => /gh workflow run agent-pr-gate\.yml/.test(line))).toBe(true);
 	});
 
-	test('it runs after the verdict is published, on any outcome', () => {
+	test('it runs after the outputs are published, on any outcome', () => {
 		expect(jobField(wake(), 'needs')).toMatch(/\bsafe_outputs\b/);
 		expect(jobField(wake(), 'if')).toBe('always()');
 		// without this gh-aw adds a guard that skips the job unless detection succeeded
@@ -103,6 +104,14 @@ describe('the PR reviewer wakes the gate itself (design decision 15)', () => {
 	test('its only token permission is actions: write', () => {
 		expect(jobPermissions(wake())).toEqual(['actions: write']);
 	});
+});
+
+test('issue-worker runs carry their issue number in the run name (zai-quota-gate 6)', () => {
+	const source = readFileSync(new URL('issue-worker.md', DIR), 'utf8');
+	const frontmatter = source.split(/^---$/m)[1] ?? '';
+	expect(frontmatter).toMatch(
+		/^run-name: ['"]Issue worker #\$\{\{ github\.event\.issue\.number \|\| inputs\.issue \}\}['"]\s*$/m
+	);
 });
 
 describe('agent workflows: write targets are set by code', () => {
