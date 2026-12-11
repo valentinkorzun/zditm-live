@@ -7,12 +7,13 @@
  * modules. The output is the same as `paraglide-js compile` with the options below (design 3).
  *
  * Run: `node scripts/i18n/compile.ts` (`npm run i18n:compile`). The Vite plugin in
- * `scripts/i18n/vite.ts` calls `writeTranslations` on start and when a message changes.
+ * `scripts/i18n/vite.ts` calls `syncTranslations` on start and when a message changes.
  */
 import fs from 'node:fs';
+import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { loadProjectFromDirectory } from '@inlang/sdk';
-import { compileProject, writeOutput } from '@inlang/paraglide-js';
+import { compileProject } from '@inlang/paraglide-js';
 import messageFormat from '@inlang/plugin-message-format';
 import mFunctionMatcher from '@inlang/plugin-m-function-matcher';
 
@@ -29,7 +30,9 @@ const COMPILER_OPTIONS = {
 } as const;
 
 /** Compiles the project into file contents keyed by path, without writing them. */
-export async function compileTranslations(args: { project: string }): Promise<Record<string, string>> {
+export async function compileTranslations(args: {
+	project: string;
+}): Promise<Record<string, string>> {
 	const project = await loadProjectFromDirectory({
 		path: args.project,
 		fs,
@@ -50,12 +53,43 @@ export async function compileTranslations(args: { project: string }): Promise<Re
 	}
 }
 
-/** Compiles the project and replaces `outdir` with the result. */
-export async function writeTranslations(args: { project: string; outdir: string }): Promise<void> {
+/**
+ * Compiles the project and makes `outdir` hold exactly that output. Unlike Paraglide's
+ * `writeOutput` with `cleanDirectory`, an unchanged file is not rewritten, so a Vite start or a
+ * message edit does not touch every generated file that dev servers and test runners watch.
+ */
+export async function syncTranslations(args: { project: string; outdir: string }): Promise<void> {
 	const output = await compileTranslations({ project: args.project });
-	await writeOutput({ directory: args.outdir, output, cleanDirectory: true, fs: fs.promises });
+	for (const [file, content] of Object.entries(output)) {
+		const target = path.join(args.outdir, file);
+		if (readOrNull(target) === content) continue;
+		await fs.promises.mkdir(path.dirname(target), { recursive: true });
+		await fs.promises.writeFile(target, content);
+	}
+	for (const file of listFiles(args.outdir)) {
+		if (!(file in output)) await fs.promises.rm(path.join(args.outdir, file));
+	}
+}
+
+function readOrNull(file: string): string | null {
+	try {
+		return fs.readFileSync(file, 'utf8');
+	} catch {
+		return null;
+	}
+}
+
+/** Files under `dir`, as `/`-separated paths relative to it (the keys Paraglide uses). */
+function listFiles(dir: string): string[] {
+	if (!fs.existsSync(dir)) return [];
+	return fs
+		.readdirSync(dir, { recursive: true, withFileTypes: true })
+		.filter((entry) => entry.isFile())
+		.map((entry) =>
+			path.relative(dir, path.join(entry.parentPath, entry.name)).split(path.sep).join('/')
+		);
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-	await writeTranslations({ project: PROJECT_PATH, outdir: OUTDIR });
+	await syncTranslations({ project: PROJECT_PATH, outdir: OUTDIR });
 }

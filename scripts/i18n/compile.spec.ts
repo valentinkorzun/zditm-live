@@ -1,13 +1,16 @@
-import { readFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
-import { compileTranslations, PROJECT_PATH } from './compile.ts';
+import { compileTranslations, PROJECT_PATH, syncTranslations } from './compile.ts';
 
 const LOCALES = ['en', 'pl', 'uk'] as const;
 
 function messages(locale: string): Record<string, string> {
 	const text = readFileSync(new URL(`../../messages/${locale}.json`, import.meta.url), 'utf8');
-	const { $schema: _schema, ...rest } = JSON.parse(text) as Record<string, string>;
-	return rest;
+	const parsed = JSON.parse(text) as Record<string, string>;
+	delete parsed.$schema;
+	return parsed;
 }
 
 describe('compileTranslations (i18n spec: translations build from pinned local code only)', () => {
@@ -28,9 +31,9 @@ describe('compileTranslations (i18n spec: translations build from pinned local c
 	});
 
 	it('makes no network request', async () => {
-		const fetch = vi.fn(async (input: unknown) => {
-			throw new Error(`network is off in this test: ${String(input)}`);
-		});
+		const fetch = vi.fn((input: unknown) =>
+			Promise.reject(new Error(`network is off in this test: ${String(input)}`))
+		);
 		vi.stubGlobal('fetch', fetch);
 		try {
 			const output = await compileTranslations({ project: PROJECT_PATH });
@@ -39,5 +42,30 @@ describe('compileTranslations (i18n spec: translations build from pinned local c
 			vi.unstubAllGlobals();
 		}
 		expect(fetch.mock.calls.map(([url]) => String(url))).toEqual([]);
+	});
+});
+
+describe('syncTranslations: the Vite path rewrites only what changed', () => {
+	it('keeps an up-to-date file, rewrites a stale one, removes a file no longer compiled', async () => {
+		const outdir = mkdtempSync(join(tmpdir(), 'paraglide-'));
+		try {
+			await syncTranslations({ project: PROJECT_PATH, outdir });
+			const kept = join(outdir, 'runtime.js');
+			const stale = join(outdir, 'messages/app_tagline.js');
+			const removed = join(outdir, 'messages/no_longer_a_message.js');
+			const keptBefore = statSync(kept).mtimeMs;
+			const staleContent = readFileSync(stale, 'utf8');
+			writeFileSync(stale, '// stale');
+			writeFileSync(removed, '// removed');
+			await new Promise((r) => setTimeout(r, 20));
+
+			await syncTranslations({ project: PROJECT_PATH, outdir });
+
+			expect(statSync(kept).mtimeMs).toBe(keptBefore);
+			expect(readFileSync(stale, 'utf8')).toBe(staleContent);
+			expect(existsSync(removed)).toBe(false);
+		} finally {
+			rmSync(outdir, { recursive: true, force: true });
+		}
 	});
 });
