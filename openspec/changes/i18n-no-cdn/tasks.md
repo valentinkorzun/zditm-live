@@ -5,7 +5,7 @@
 
 ## 2. Guard test (TDD)
 
-- [ ] 2.1 Test in the `server` project (next to `tests/config/wrangler.spec.ts`): `project.inlang/settings.json` has no `modules` key and no string starting `http://`, `https://` or `data:`; see it fail on today's settings for that reason
+- [x] 2.1 Test in the `server` project (next to `tests/config/wrangler.spec.ts`): `project.inlang/settings.json` has no `modules` key and no string starting `http://`, `https://` or `data:`; see it fail on today's settings for that reason
 
 ## 3. Compile without network (TDD)
 
