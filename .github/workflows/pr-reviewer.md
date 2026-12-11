@@ -51,7 +51,7 @@ safe-outputs:
     required-labels: [agent]
   noop:
     report-as-issue: false
-timeout-minutes: 20
+timeout-minutes: 11
 ---
 
 # PR reviewer
