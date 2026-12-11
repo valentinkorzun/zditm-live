@@ -25,4 +25,10 @@ describe('locale resolution', () => {
 
 		expect(getLocale()).toBe('en');
 	});
+
+	it.each(['pl', 'uk'])('uses %s when the browser prefers it', (locale) => {
+		browserPrefers(locale);
+
+		expect(getLocale()).toBe(locale);
+	});
 });

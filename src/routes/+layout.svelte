@@ -3,9 +3,16 @@
 	import { pwaInfo } from 'virtual:pwa-info';
 	import favicon from '#lib/assets/favicon.svg';
 	import { m } from '#lib/paraglide/messages.js';
+	import { getLocale } from '#lib/paraglide/runtime.js';
 	import type { LayoutProps } from './$types';
 
 	let { children }: LayoutProps = $props();
+
+	onMount(() => {
+		// The prerendered page declares English; a browser that prefers another shipped
+		// locale switches on the client, and the document language follows.
+		document.documentElement.lang = getLocale();
+	});
 
 	onMount(async () => {
 		// pwaInfo is undefined in dev, where the service worker is disabled.
