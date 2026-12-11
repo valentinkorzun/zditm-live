@@ -43,6 +43,13 @@ describe('reset times from the stopped run itself (design decision 4)', () => {
 		);
 	});
 
+	test('a stale notice (its time already passed, the reading lags a reset) gives no time', () => {
+		expect(resetFromNotice([notice('14:45')], new Date('2026-12-11T14:50:00Z'))).toBeNull();
+		expect(
+			resumeAt({ notices: [notice('14:45')], log: '', endedAt: new Date('2026-12-11T14:50:00Z') })
+		).toEqual(new Date('2026-12-11T19:50:00Z'));
+	});
+
 	test('no quota notice gives no time', () => {
 		const other = { title: 'Issue check', message: 'issue #14 is closed; run skipped' };
 		expect(resetFromNotice([other], new Date('2026-12-11T14:12:30Z'))).toBeNull();

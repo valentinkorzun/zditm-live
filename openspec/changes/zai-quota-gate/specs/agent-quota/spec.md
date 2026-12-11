@@ -44,7 +44,8 @@ step's notice and the agent job's log.
 ### Requirement: The gate knows when a stopped run's quota resets
 
 For an agent run that the quota stopped, the gate SHALL take the reset time from the run itself: the
-quota step's notice (`resets at HH:MM UTC`, the first such time at or after the run ended), or the
+quota step's notice (`resets at HH:MM UTC`, the first such time at or after the run ended, and only
+when that is within 5 hours of the end; a time outside is a stale reading and gives no time), or the
 z.ai 429 text in the agent log (`Your limit will reset at YYYY-MM-DD HH:MM:SS`, which is z.ai time,
 UTC+8). When neither gives a time, the gate SHALL use 5 hours after the run ended.
 
@@ -57,6 +58,12 @@ UTC+8). When neither gives a time, the gate SHALL use 5 hours after the run ende
 
 - **WHEN** a run that ended at 23:50 UTC says `resets at 02:10 UTC`
 - **THEN** the gate's reset time is 02:10 UTC on the next day
+
+#### Scenario: A stale notice
+
+- **WHEN** a run that ended at 14:50 UTC says `resets at 14:45 UTC`, because the quota reading lags
+  a reset
+- **THEN** the notice gives no time, and the gate's reset time is 5 hours after the run ended
 
 #### Scenario: No reset time in the run
 

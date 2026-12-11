@@ -63,6 +63,8 @@
       head that the quota skipped, and sets `quotaHold` until the newest one's reset; `run.ts` reads
       the reviewer runs' names, actors, jobs and notices. Tests first
 - [x] 6.6 `npm run verify` exits 0; the lock files match `gh aw compile`
+- [x] 6.7 A notice time more than 5 hours after the run ended is a stale reading and gives no
+      time (5-hour fallback), not a wait until the next day. Test first; `npm run verify` again
 
 ## 5. Verify
 

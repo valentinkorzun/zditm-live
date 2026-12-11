@@ -20,7 +20,9 @@ export function resetFromNotice(notices: readonly Notice[], endedAt: Date): Date
 		const at = new Date(endedAt);
 		at.setUTCHours(Number(m[1]), Number(m[2]), 0, 0);
 		if (at.getTime() < endedAt.getTime() - 60_000) at.setUTCDate(at.getUTCDate() + 1);
-		return at;
+		// A real reset lies within the window after the run; a time outside it is a stale reading
+		// (the quota reading lags a reset, as alerty measured), so it gives no time.
+		return at.getTime() - endedAt.getTime() <= QUOTA_WINDOW_MS ? at : null;
 	}
 	return null;
 }

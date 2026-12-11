@@ -72,7 +72,12 @@ dispatched worker's end wakes nobody today.
    - The gate learns about the quota from the stopped runs themselves:
      - the quota step's notice, which GitHub keeps as a check annotation of the run's
        `pre_activation` job (`… resets at HH:MM UTC; run skipped`). HH:MM has no date: the reset is
-       the first such time at or after the run ended, since z.ai's window is 5 hours.
+       the first such time at or after the run ended, since z.ai's window is 5 hours. A time more
+       than 5 hours after the end cannot be a reset: it means the reading still showed a reset
+       that had already passed (alerty measured the reading lagging a reset by 11 to 23 minutes).
+       Such a notice gives no time. Moving it to the next day would make the run wait almost 24
+       hours, and re-running at once would spend the attempts in minutes, since each skip wakes the
+       gate again.
      - the z.ai 429 text in the agent job's log: `Your limit will reset at YYYY-MM-DD HH:MM:SS`.
        That time is z.ai's, UTC+8. Proof from run 48799868941: the log line stamped
        `2026-12-11T14:22:12Z` carries the request id `20261211222211…` (22:22:11, eight hours
