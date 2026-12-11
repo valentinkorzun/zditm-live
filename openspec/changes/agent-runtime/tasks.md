@@ -30,7 +30,7 @@
 
 ## 5. CI and docs
 
-- [ ] 5.1 CI step: install gh-aw v1.4.8, `gh aw compile`, `git diff --exit-code .github/workflows`; prove it fails on a `.md` edited without recompiling (throwaway PR)
+- [x] 5.1 CI step in the Verify job: install gh-aw v1.4.8 (`github/gh-aw-actions/setup-cli`, pinned by SHA), `gh aw compile`, `git diff --exit-code .github/workflows`; proved locally (clean tree exits 0, a committed `.md` edit without recompiling exits 1); the CI proof is one unrecompiled `.md` commit on this change's PR in 6.2, instead of a throwaway PR
 - [ ] 5.2 AGENTS.md: a short pointer to the pipeline (what agents may touch, where the gate lives); README: an "Agents" section
 
 ## 6. Secrets (owner) and merge of this change
