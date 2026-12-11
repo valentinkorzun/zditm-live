@@ -1,7 +1,7 @@
 ## 1. Reference and dependencies
 
-- [ ] 1.1 Generate today's `src/lib/paraglide/` with the current setup: run `npm run i18n:compile` and also a Vite start (for example `npx vite build`), and copy both outputs to a scratch folder outside the repo as the reference. Note whether the CLI and the Vite outputs differ; if they do, the Vite output is the reference (design 3)
-- [ ] 1.2 Add `@inlang/plugin-message-format` 4.6.4 and `@inlang/plugin-m-function-matcher` 2.4.6 as exact `devDependencies` (`npm install -E -D`); read each package's `dist/index.js` and `.d.ts` and confirm its default export is an inlang plugin object; `package-lock.json` records both with integrity hashes
+- [x] 1.1 Generate today's `src/lib/paraglide/` with the current setup: run `npm run i18n:compile` and also a Vite start (for example `npx vite build`), and copy both outputs to a scratch folder outside the repo as the reference. Note whether the CLI and the Vite outputs differ; if they do, the Vite output is the reference (design 3). Done: they differ. The CLI writes `outputStructure: message-modules` (files in `messages/`); the Vite plugin writes `virtual-modules` (`messages.virtual.d.ts`, message code served by the plugin). References in the scratchpad, not the repo
+- [x] 1.2 Add `@inlang/plugin-message-format` 4.6.4 and `@inlang/plugin-m-function-matcher` 2.4.6 as exact `devDependencies` (`npm install -E -D`); read each package's `dist/index.js` and `.d.ts` and confirm its default export is an inlang plugin object; `package-lock.json` records both with integrity hashes. Done: both default exports are plugin objects (`plugin.inlang.messageFormat`, `plugin.inlang.mFunctionMatcher`); each `dist/index.js` is byte-identical (sha256) to what jsDelivr serves for `@4` / `@2`
 
 ## 2. Guard test (TDD)
 
