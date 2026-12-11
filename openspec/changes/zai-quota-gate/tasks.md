@@ -1,6 +1,6 @@
 ## 1. Quota reading (TDD)
 
-- [ ] 1.1 `scripts/agent-gate/quota.ts`: `parseQuota(answer)` returns `{ percent, resetAt }` from a z.ai
+- [x] 1.1 `scripts/agent-gate/quota.ts`: `parseQuota(answer)` returns `{ percent, resetAt }` from a z.ai
       monitor answer (the highest `TOKENS_LIMIT` percentage and its `nextResetTime`), or `null` for
       an unreadable answer or one with no `TOKENS_LIMIT`; `QUOTA_LIMITS` per workflow (worker 80,
       reviewer 90, CI doctor 70, coach 60). Tests first, red because the module does not exist;

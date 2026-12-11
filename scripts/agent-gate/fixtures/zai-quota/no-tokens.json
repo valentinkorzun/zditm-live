@@ -1,0 +1,1 @@
+{ "code": 200, "success": true, "data": { "limits": [{ "type": "TIME_LIMIT", "percentage": 99 }] } }
