@@ -4,6 +4,7 @@ import { AGENT_AUTHOR, decide } from './decide.ts';
 import {
 	gatherFacts,
 	reviewerRefusal,
+	reviewerRunFinished,
 	reviewerRunName,
 	VERIFY_CHECK,
 	type Raw,
@@ -571,5 +572,114 @@ describe('gatherFacts: a reviewer run the quota skipped is not a try (zai-quota-
 			quotaSkips: [skipped(7), skipped(8)]
 		});
 		expect(factsOf(r, AT_1511).facts.reviewTries).toBe(0);
+	});
+});
+
+describe('a reviewer run is finished once its verdict is published (design 16)', () => {
+	type Job = NonNullable<RawRun['jobs']>[number];
+	const job = (name: string, status: string, conclusion: string | null = null): Job => ({
+		name,
+		status,
+		conclusion,
+		started_at: '2026-12-11T15:00:00Z',
+		completed_at: status === 'completed' ? '2026-12-11T15:10:00Z' : null
+	});
+	const done = (name: string, conclusion = 'success') => job(name, 'completed', conclusion);
+	/** A gate reviewer run for PR 5 that GitHub still lists as in progress, with these jobs. */
+	const running = (jobs: Job[], overrides: Partial<RawRun> = {}): RawRun =>
+		reviewerRun('2026-12-11T15:11:00Z', 12, {
+			id: 9,
+			status: 'in_progress',
+			conclusion: null,
+			display_title: reviewerRunName(5, HEAD),
+			triggering_actor: { login: 'github-actions[bot]' },
+			jobs,
+			...overrides
+		});
+	const NOW_1512 = new Date('2026-12-11T15:12:00Z');
+
+	test('PR #19: the timed-out run woke the gate from its wake_gate job: not running', () => {
+		const run = running([
+			done('activation'),
+			done('agent', 'failure'),
+			done('detection'),
+			done('safe_outputs'),
+			job('wake_gate', 'in_progress')
+		]);
+		expect(reviewerRunFinished(run)).toBe(true);
+		const r = raw({ reviews: [], reviewerRuns: [run] });
+		expect(factsOf(r, NOW_1512).facts.reviewInProgress).toBe(false);
+	});
+
+	test('the three verdict jobs completed, wake_gate not listed yet: not running', () => {
+		expect(
+			reviewerRunFinished(running([done('agent'), done('detection'), done('safe_outputs')]))
+		).toBe(true);
+	});
+
+	test('agent done but safe_outputs has not published the verdict: still running', () => {
+		const run = running([done('agent'), job('detection', 'in_progress')]);
+		expect(reviewerRunFinished(run)).toBe(false);
+		const r = raw({ reviews: [], reviewerRuns: [run] });
+		expect(factsOf(r, NOW_1512).facts.reviewInProgress).toBe(true);
+	});
+
+	test('an unfinished run with no job list: still running', () => {
+		expect(reviewerRunFinished(running([]))).toBe(false);
+		expect(reviewerRunFinished(running([], { jobs: undefined }))).toBe(false);
+	});
+
+	test('wake_gate only queued: still running', () => {
+		expect(reviewerRunFinished(running([done('agent'), job('wake_gate', 'queued')]))).toBe(false);
+	});
+
+	test('a completed run is finished whatever its jobs say', () => {
+		expect(reviewerRunFinished(running([], { status: 'completed', conclusion: 'failure' }))).toBe(
+			true
+		);
+	});
+
+	test('a quota-skipped run that woke the gate from inside is subtracted at once', () => {
+		const run = running([
+			done('pre_activation'),
+			done('agent', 'skipped'),
+			done('detection', 'skipped'),
+			done('safe_outputs', 'skipped'),
+			job('wake_gate', 'in_progress')
+		]);
+		const notice = {
+			title: 'z.ai quota',
+			message: '5-hour quota 93% used, this agent stops at 90%; resets at 14:45 UTC; run skipped'
+		};
+		const r = raw({
+			comments: [marker(HEAD, '2026-12-11T15:00:00Z')],
+			reviews: [],
+			reviewerRuns: [run],
+			quotaSkips: [{ runId: 9, notices: [notice] }]
+		});
+		const gathered = factsOf(r, NOW_1512);
+		expect(gathered.facts.reviewTries).toBe(0);
+		expect(gathered.facts.reviewInProgress).toBe(false);
+	});
+
+	test('refusal: a fast failure read from the agent job of a run still finishing', () => {
+		const fast = (end: string, id: number) =>
+			running(
+				[
+					{ ...done('agent', 'failure'), completed_at: end },
+					done('detection'),
+					done('safe_outputs'),
+					job('wake_gate', 'in_progress')
+				],
+				{
+					id,
+					created_at: new Date(Date.parse(end) - 3 * 60_000).toISOString(),
+					run_started_at: new Date(Date.parse(end) - 2 * 60_000).toISOString(),
+					updated_at: new Date(Date.parse(end) + 2 * 60_000).toISOString()
+				}
+			);
+		const older = reviewerRun('2026-12-11T15:00:00Z', 2);
+		const refusal = reviewerRefusal([fast('2026-12-11T15:08:00Z', 10), older], NOW_1512);
+		expect(refusal.refused).toBe(true);
 	});
 });

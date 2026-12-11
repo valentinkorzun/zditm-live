@@ -15,6 +15,7 @@ import {
 	type Raw,
 	type RawClosedPr,
 	type RawClosingIssue,
+	type RawJob as FactsJob,
 	type RawRun
 } from './facts.ts';
 import type { Call } from './plan.ts';
@@ -178,7 +179,7 @@ async function main(): Promise<number> {
 }
 
 /** What GitHub lists for a job of a run (`GET actions/runs/{id}/jobs`). */
-type RawJob = { id: number; name: string; conclusion: string | null; check_run_url: string };
+type RawJob = FactsJob & { id: number; check_run_url: string };
 
 /** The agent job's log as text (`GET actions/jobs/{id}/logs` answers with a redirect to it). */
 async function jobLog(jobId: number): Promise<string> {
@@ -261,6 +262,20 @@ async function prPass(agentPrs: readonly OpenPr[]): Promise<number> {
 			'/actions/workflows/pr-reviewer.lock.yml/runs?per_page=20'
 		)
 	).workflow_runs;
+	// A run GitHub still lists as running may have published its verdict and be the one that woke
+	// this gate run; its jobs say so (design decision 16).
+	for (const run of reviewerRuns) {
+		if (run.status === 'completed' || run.id === undefined) continue;
+		run.jobs = (
+			await api<{ jobs: RawJob[] }>(`/actions/runs/${run.id}/jobs?per_page=100`)
+		).jobs.map(({ name, status, conclusion, started_at, completed_at }) => ({
+			name,
+			status,
+			conclusion,
+			started_at,
+			completed_at
+		}));
+	}
 	const closedPrs = await closedAgentPrs();
 
 	let failed = 0;

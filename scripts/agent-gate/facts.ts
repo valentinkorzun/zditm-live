@@ -41,6 +41,19 @@ export type RawRun = {
 	/** Start of the run's latest attempt; after queueing, so queue time does not count. */
 	run_started_at?: string;
 	updated_at: string;
+	/**
+	 * The run's jobs (`GET actions/runs/{id}/jobs`), read by run.ts only for runs GitHub does not
+	 * list as completed (design decision 16).
+	 */
+	jobs?: RawJob[];
+};
+/** A job of a workflow run, as `GET actions/runs/{id}/jobs` lists it. */
+export type RawJob = {
+	name: string;
+	status: string;
+	conclusion: string | null;
+	started_at?: string | null;
+	completed_at?: string | null;
 };
 /** An issue a PR closes, as GitHub lists it in GraphQL `closingIssuesReferences`. */
 export type RawClosingIssue = {
@@ -89,6 +102,40 @@ export function reviewerRunName(pr: number, head: string): string {
 	return `PR reviewer #${pr} ${head}`;
 }
 
+/** The reviewer's jobs that publish its verdict; gh-aw's `wake_gate` needs all three. */
+const VERDICT_JOBS = ['agent', 'detection', 'safe_outputs'];
+
+/**
+ * Whether a PR reviewer run is done for the gate (design decision 16): GitHub lists it as
+ * completed, or the jobs that publish its verdict are done: `agent`, `detection` and
+ * `safe_outputs` completed, or `wake_gate` (which needs those three) has started. The run's own
+ * status stays `in_progress` while `wake_gate` and gh-aw's `conclusion` job run, and `wake_gate`
+ * is what starts the gate, so the status alone would make the gate wait for the run that woke it.
+ * The `agent` job alone is not enough: the verdict is posted by `safe_outputs` after it.
+ */
+export function reviewerRunFinished(run: RawRun): boolean {
+	if (run.status === 'completed') return true;
+	const jobs = run.jobs ?? [];
+	const wake = jobs.find((j) => j.name === 'wake_gate');
+	if (wake && (wake.status === 'in_progress' || wake.status === 'completed')) return true;
+	return VERDICT_JOBS.every((name) =>
+		jobs.some((j) => j.name === name && j.status === 'completed')
+	);
+}
+
+/**
+ * How a finished reviewer run ended, for the refused-reviewer check (design decision 11): the
+ * run's conclusion and last update once GitHub lists it as completed; before that, its `agent`
+ * job's conclusion and end, since the run's own conclusion is not set yet.
+ */
+function endOf(run: RawRun): { conclusion: string | null; end: string } {
+	if (run.status === 'completed' || !reviewerRunFinished(run)) {
+		return { conclusion: run.conclusion, end: run.updated_at };
+	}
+	const agent = run.jobs?.find((j) => j.name === 'agent');
+	return { conclusion: agent?.conclusion ?? null, end: agent?.completed_at ?? run.updated_at };
+}
+
 /**
  * The finished reviewer runs the gate itself dispatched for this PR and head: the run name says
  * which, and the actor says the gate's token started it. A hand dispatch never matches.
@@ -101,7 +148,7 @@ export function gateReviewerRuns(
 	return runs.filter(
 		(r): r is RawRun & { id: number } =>
 			r.id !== undefined &&
-			r.status === 'completed' &&
+			reviewerRunFinished(r) &&
 			r.display_title === reviewerRunName(pr, head) &&
 			r.triggering_actor?.login === GATE_LOGIN
 	);
@@ -162,11 +209,15 @@ export function reviewerRefusal(runs: readonly RawRun[], now: Date): Refusal {
 	const newest = runs
 		.toSorted((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at))
 		.slice(0, 2);
-	const diedFast = (r: RawRun) =>
-		r.conclusion === 'failure' &&
-		Date.parse(r.updated_at) - Date.parse(r.run_started_at ?? r.created_at) < REFUSED_RUN_MS;
+	const diedFast = (r: RawRun) => {
+		const { conclusion, end } = endOf(r);
+		return (
+			conclusion === 'failure' &&
+			Date.parse(end) - Date.parse(r.run_started_at ?? r.created_at) < REFUSED_RUN_MS
+		);
+	};
 	if (newest.length < 2 || !newest.every(diedFast)) return { refused: false, retryAt: '' };
-	const retry = Date.parse(newest[0].updated_at) + REFUSAL_PAUSE_MS;
+	const retry = Date.parse(endOf(newest[0]).end) + REFUSAL_PAUSE_MS;
 	if (retry <= now.getTime()) return { refused: false, retryAt: '' };
 	return { refused: true, retryAt: new Date(retry).toISOString().slice(11, 16) };
 }
@@ -291,8 +342,9 @@ export function gatherFacts(raw: Raw, now: Date = new Date()): Gathered {
 			verdict: verdictFor(reviews, head),
 			verdictReason: verdictReview(reviews, head)?.body ?? '',
 			// Any unfinished PR reviewer run counts, whatever its PR, as in alerty-pl's gate: reviews
-			// then run one at a time (older runs carry no PR in their name).
-			reviewInProgress: raw.reviewerRuns.some((r) => r.status !== 'completed'),
+			// then run one at a time (older runs carry no PR in their name). Unfinished means its
+			// verdict is not published yet, not GitHub's run status (design decision 16).
+			reviewInProgress: raw.reviewerRuns.some((r) => !reviewerRunFinished(r)),
 			reviewerRefused: refusal.refused,
 			reviewerRetryAt: refusal.retryAt,
 			closedAttempts: earlierAttempts.length,
