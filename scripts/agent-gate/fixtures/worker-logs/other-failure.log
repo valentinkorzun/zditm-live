@@ -1,0 +1,2 @@
+2026-12-11T12:30:00.0000000Z {"type":"assistant","message":{"role":"assistant","content":[{"type":"text","text":"npm run verify exited 1; the browser tests fail."}]}}
+2026-12-11T12:43:00.0000000Z ##[error]The job has exceeded the maximum execution time of 40m0s
