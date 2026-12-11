@@ -7,6 +7,7 @@ import { describe, expect, test } from 'vitest';
 import { parseQuota, QUOTA_LIMITS, resetTime, type QuotaWorkflow } from './quota.ts';
 import { reviewerRunName } from './facts.ts';
 import { forbiddenFiles } from './paths.ts';
+import { MAX_CHANGED, MAX_RULES } from './learned.ts';
 import { resetFromNotice } from './retry.ts';
 
 /**
@@ -518,8 +519,10 @@ describe('the coach can only propose (change agent-coach, design 2)', () => {
 		const text = prompt();
 		expect(text).toContain('`<!-- learned:start -->`');
 		expect(text).toContain('`<!-- learned:end -->`');
-		expect(text).toMatch(/at most 20 rules/);
-		expect(text).toMatch(/at most 3 rules/);
+		// the same numbers as the check, and the same way of counting (learned.ts)
+		expect(text).toContain(`at most ${MAX_RULES} rules in the block`);
+		expect(text).toContain(`at most ${MAX_CHANGED} rule edits in one PR`);
+		expect(text).toMatch(/a\s+changed\s+rule\s+counts\s+as\s+two\s+edits/);
 		expect(text).toContain('`[run 123]`');
 	});
 });

@@ -153,7 +153,9 @@ The gate refuses your PR unless all of this holds, so keep to it:
 - a rule is one line that starts with `- `; a longer rule continues on lines indented by two
   spaces; nothing else goes inside the block;
 - at most 20 rules in the block;
-- at most 3 rules added, changed or removed in one PR;
+- at most 3 rule edits in one PR. Adding a rule is one edit and removing a rule is one edit; a
+  changed rule counts as two edits, because the gate sees its old text go and its new text come.
+  So one PR may, for example, add one rule and change one, or change one and remove one;
 - every added or changed rule ends with its evidence in brackets, for example `[run 123]`,
   `[PR #7]`, `[issue #14]` or `[run 123; PR #7]`, naming the runs, PRs or issues where you saw it;
 - change only files under `tests/` and `AGENTS.md`. Never weaken or delete an existing test.

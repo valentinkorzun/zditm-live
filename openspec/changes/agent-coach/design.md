@@ -120,7 +120,8 @@ alerty-pl, the model for this talk, has a coach (`agent-coach.md`) and a gate (`
        head;
      - at most 20 rules in the head block;
      - at most 3 rules added, changed or removed, counted as the symmetric difference of the base
-       and head rule sets (the owner chose to let the coach change and remove rules, not only add:
+       and head rule sets, so a changed rule counts twice (rules carry no id, and pairing an old text
+       with a new one would let "remove one rule, add another" pass as one edit) (the owner chose to let the coach change and remove rules, not only add:
        the owner merges every coach PR, and without removal the block would fill up at 20);
      - every added or changed rule ends with bracketed evidence, matching
        `\[(?:run \d+|PR #\d+|issue #\d+)(?:[,;] (?:run \d+|PR #\d+|issue #\d+))*\]$`.

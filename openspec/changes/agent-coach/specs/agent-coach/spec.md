@@ -73,7 +73,8 @@ a pull request SHALL change `AGENTS.md` only between `<!-- learned:start -->` an
 - everything outside the block is byte-identical;
 - each marker appears exactly once;
 - the block holds at most 20 rules;
-- at most 3 rules are added, changed or removed;
+- at most 3 rule edits: adding or removing a rule is one edit, and a changed rule counts as two (its
+  old text goes and its new text comes), because rules carry no id to pair the two;
 - every added or changed rule ends with its evidence in brackets naming a run, a pull request or an
   issue.
 
@@ -87,8 +88,8 @@ a pull request SHALL change `AGENTS.md` only between `<!-- learned:start -->` an
 - **THEN** the gate closes it with the reason
 
 #### Scenario: Coach changes too much at once
-- **WHEN** a coach pull request adds, changes or removes more than 3 rules, or leaves more than 20
-  rules in the block
+- **WHEN** a coach pull request makes more than 3 rule edits (for example, changes two rules), or
+  leaves more than 20 rules in the block
 - **THEN** the gate closes it with the reason
 
 #### Scenario: Rule without evidence
