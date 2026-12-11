@@ -1,0 +1,63 @@
+name: Agent PR gate
+
+# Merges, updates, sends back or gives up agent PRs (design decision 4). The rules are code in
+# scripts/agent-gate/; this workflow only supplies the triggers and the tokens. It runs the gate
+# from main and never checks out PR code.
+on:
+  workflow_run:
+    workflows: [CI, PR reviewer]
+    types: [completed]
+  # safety net for a missed event
+  schedule:
+    - cron: '*/30 * * * *'
+  workflow_dispatch:
+
+# Two gate runs must never act on one PR; queued runs wait instead of being cancelled.
+concurrency:
+  group: agent-pr-gate
+  cancel-in-progress: false
+
+# GITHUB_TOKEN: read facts, dispatch the PR reviewer and the issue-worker, comment, label, close.
+permissions:
+  actions: write
+  checks: read
+  contents: read
+  issues: write
+  pull-requests: write
+
+jobs:
+  gate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+      # The App token merges and updates branches, so Verify runs on the new head and CI on main.
+      # `owner` without `repositories` asks for the whole installation, so the next step sees
+      # every repository the App can reach.
+      - id: app-token
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ vars.AGENTS_APP_CLIENT_ID }}
+          private-key: ${{ secrets.AGENTS_APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          permission-contents: write
+          permission-pull-requests: write
+      - name: The agents App is installed on this repository only
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+        run: |
+          repos=$(gh api /installation/repositories --jq '[.repositories[].full_name] | join(",")')
+          if [ "$repos" != "$GITHUB_REPOSITORY" ]; then
+            echo "::error::The agents App reaches '$repos'; it must be installed on $GITHUB_REPOSITORY only."
+            exit 1
+          fi
+      - name: Gate
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          APP_TOKEN: ${{ steps.app-token.outputs.token }}
+        run: node scripts/agent-gate/run.ts
