@@ -97,6 +97,18 @@ public repository.
 - **WHEN** the reviewer cannot read the diff
 - **THEN** it posts no verdict and reports the run as incomplete
 
+### Requirement: The gate looks again when the reviewer finishes
+When a PR reviewer run ends, with or without a verdict, the gate SHALL run within minutes, without
+waiting for its schedule.
+
+#### Scenario: Reviewer publishes a verdict
+- **WHEN** a PR reviewer run ends after it submitted its verdict
+- **THEN** a gate run starts and decides on the pull request with that verdict
+
+#### Scenario: Reviewer ends without a verdict
+- **WHEN** a PR reviewer run ends without a verdict
+- **THEN** a gate run still starts, and counts the try toward the per-head limit
+
 ### Requirement: Gate merges only fully checked agent pull requests
 The gate SHALL merge an agent pull request only when all hold for its current head: it changes
 allowed paths only, Verify passed, the branch is up to date with `main`, the reviewer approved

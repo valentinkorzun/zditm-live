@@ -40,6 +40,66 @@ function safeOutputs(file: string): SafeOutput[] {
 	return outputs;
 }
 
+/** The lines of one custom job under the frontmatter's top-level `jobs:`, or [] when absent. */
+function jobLines(file: string, job: string): string[] {
+	const source = readFileSync(new URL(file, DIR), 'utf8');
+	const lines = (source.split(/^---$/m)[1] ?? '').split('\n');
+	const jobs = lines.findIndex((line) => /^jobs:\s*$/.test(line));
+	if (jobs === -1) return [];
+	const block: string[] = [];
+	let inside = false;
+	for (const line of lines.slice(jobs + 1)) {
+		if (/^\S/.test(line)) break; // the next top-level key ends `jobs:`
+		const key = line.match(/^ {2}([a-z][a-z0-9_-]*):/);
+		if (key) inside = key[1] === job;
+		else if (inside) block.push(line);
+	}
+	return block;
+}
+
+/** `key: value` of a job's own fields (4-space keys), comments and quotes stripped. */
+function jobField(block: string[], key: string): string | null {
+	for (const line of block) {
+		const m = line.match(new RegExp(`^ {4}${key}:\\s*(.*?)\\s*(#.*)?$`));
+		if (m) return m[1].replace(/^(['"])(.*)\1$/, '$2');
+	}
+	return null;
+}
+
+/** The job's `permissions:` entries as `scope: level`. */
+function jobPermissions(block: string[]): string[] {
+	const start = block.findIndex((line) => /^ {4}permissions:\s*$/.test(line));
+	if (start === -1) return [];
+	const entries: string[] = [];
+	for (const line of block.slice(start + 1)) {
+		if (/^\s*(#.*)?$/.test(line)) continue;
+		const m = line.match(/^ {6}([a-z-]+):\s*([a-z]+)/);
+		if (!m) break;
+		entries.push(`${m[1]}: ${m[2]}`);
+	}
+	return entries;
+}
+
+describe('the PR reviewer wakes the gate itself (design decision 15)', () => {
+	const wake = () => jobLines('pr-reviewer.md', 'wake_gate');
+
+	test('pr-reviewer.md declares a wake_gate job that dispatches the Agent PR gate', () => {
+		expect(wake().length).toBeGreaterThan(0);
+		expect(wake().some((line) => /gh workflow run agent-pr-gate\.yml/.test(line))).toBe(true);
+	});
+
+	test('it runs after the verdict is published, on any outcome', () => {
+		expect(jobField(wake(), 'needs')).toMatch(/\bsafe_outputs\b/);
+		expect(jobField(wake(), 'if')).toBe('always()');
+		// without this gh-aw adds a guard that skips the job unless detection succeeded
+		expect(jobField(wake(), 'detection-gate')).toBe('status-only');
+	});
+
+	test('its only token permission is actions: write', () => {
+		expect(jobPermissions(wake())).toEqual(['actions: write']);
+	});
+});
+
 describe('agent workflows: write targets are set by code', () => {
 	test("the reader finds the reviewer's review, pinned to the dispatched PR", () => {
 		expect(safeOutputs('pr-reviewer.md')).toContainEqual({
