@@ -27,6 +27,7 @@ dispatched worker's end wakes nobody today.
 - Retrying the CI doctor or the coach. The CI doctor's next CI failure starts it again; a lost
   coach week waits for the next week. Revisit if that loses real work.
 - A second model provider. That is a separate decision of the owner.
+- A watching job that waits for a reset, and re-runs of the CI doctor (owner's decision).
 - Retrying runs that failed for reasons other than the quota or a z.ai 429.
 
 ## Decisions
@@ -64,56 +65,88 @@ dispatched worker's end wakes nobody today.
    - alerty: its script ANDs the gate's condition onto an existing `if:` and keeps the old one in
      a `# was:` comment. Same result; we write it by hand.
 
-4. **The gate reads the quota too, with the z.ai key, and only for reading it.**
-   - `agent-pr-gate.yml` passes `ZAI_KEY: ${{ secrets.ANTHROPIC_API_KEY }}` to the gate step.
-     `scripts/agent-gate/quota.ts` parses the answer (pure, tested); `run.ts` fetches it once per
-     pass. No model sees the key: the gate runs only code from `main` and never checks out PR code.
-   - It uses the reading for two decisions: the reviewer hold (5) and the worker re-run (6).
-   - alerty: its gate does not read the quota; its PR reviewer and fixer pairs go on being
-     dispatched in a hole ("it dispatches a new pair every minute of a hole"), and its retry
-     workflow times re-runs from the reset time in the 429 text or the gate's notice. We differ:
-     one reading answers "is there quota now?" for both decisions, instead of timing guesses.
+4. **The gate never holds the z.ai key; it reads the quota only from GitHub facts of the runs.**
+   - Owner's decision, 2026-12-11: `agent-pr-gate.yml` keeps the secrets it had
+     (`AGENTS_APP_PRIVATE_KEY`), and a guard test fails on any other `secrets.` reference and on
+     `ANTHROPIC_API_KEY`. The key stays where it is used: the agents' own quota step.
+   - The gate learns about the quota from the stopped runs themselves:
+     - the quota step's notice, which GitHub keeps as a check annotation of the run's
+       `pre_activation` job (`… resets at HH:MM UTC; run skipped`). HH:MM has no date: the reset is
+       the first such time at or after the run ended, since z.ai's window is 5 hours.
+     - the z.ai 429 text in the agent job's log: `Your limit will reset at YYYY-MM-DD HH:MM:SS`.
+       That time is z.ai's, UTC+8. Proof from run 48799868941: the log line stamped
+       `2026-12-11T14:22:12Z` carries the request id `20261211222211…` (22:22:11, eight hours
+       ahead) and says `reset at 2026-12-11 22:45:30`; the next worker run, 48806101760, passed its
+       quota step at 14:47:09 UTC and its agent job ran from 14:47:46, so the window had reset by
+       then. 22:45:30 UTC+8 is 14:45:30 UTC.
+     - no time in either: 5 hours after the run ended, the length of the window.
+   - Pure functions in `scripts/agent-gate/retry.ts` (`resetFromNotice`, `resetFromLog`,
+     `resumeAt`), tested on these strings.
+   - `scripts/agent-gate/quota.ts` keeps `parseQuota` and `QUOTA_LIMITS` only as the reference the
+     tests run the workflow step against; no gate code calls z.ai.
+   - alerty: its gate reads no quota either; its retry workflow times re-runs from the reset in the
+     429 text plus a minute, or the gate notice's reset plus 30 minutes, because its quota reading
+     lags a reset by 11 to 23 minutes. We take the same sources without the extra margin: a re-run
+     that starts too early meets the agent's own quota step, which skips it again with a new notice,
+     and the cap of 3 attempts bounds that.
 
-5. **The gate waits instead of dispatching the reviewer while the quota is at the reviewer's limit.**
-   - New fact `quotaHold` in `PrFacts` (a reason string, '' when there is quota or no reading).
-     `decide` returns `wait` with that reason where it would return `dispatch-review`. A wait posts
-     no try marker, so it does not count toward the 2 tries of agent-runtime decision 14.
-   - Without it, a hole spends both tries in minutes: the reviewer's own quota step skips the run,
-     its `wake_gate` wakes the gate, no verdict exists, and the gate dispatches try 2, then waits
-     for the owner.
-   - alerty: no hold (see 4).
+5. **A reviewer run the quota skipped is not a review try, and the gate waits for its reset.**
+   - The link between a gate marker and a reviewer run: the PR reviewer gets
+     `run-name: "PR reviewer #<pr> <head>"` from its dispatch inputs, which only the gate (and the
+     owner) set. The runs list then says which PR and head each run was for. Each run also carries
+     `triggering_actor`: `github-actions[bot]` for the gate's dispatches, the owner's login for a
+     hand dispatch.
+   - Rejected links: the dispatch time (the gate dispatches first and comments after, so the run can
+     be created before its marker, and two passes can dispatch within seconds); the run list
+     filtered by time alone (a run does not say which PR it is for today: `run-name` is the
+     workflow name, facts.ts already notes this).
+   - The count does not pair markers with runs one to one. For a head: tries = the gate's markers
+     for that head minus the completed reviewer runs named `PR reviewer #<pr> <head>`, started by
+     `github-actions[bot]`, that the quota step skipped (`classifyRun` = `quota-skipped`), never
+     below 0. Every gate marker comes with one gate dispatch for that head, and every skipped run of
+     that name and actor is one of those dispatches, so the difference is the dispatches that
+     reached the review. A hand dispatch is never subtracted.
+   - While the newest such skipped run's reset (decision 4) is in the future, the fact `quotaHold`
+     names it and `decide` waits where it would dispatch the reviewer. Without the wait, the woken
+     gate would dispatch again at once and the quota step would skip again, in a loop until the
+     reset.
+   - Runs from before the run name existed carry no PR and head; they are never subtracted, so the
+     count is as today for them.
+   - alerty: its gate dispatches a new reviewer pair "every minute of a hole" and counts nothing
+     against it. We differ: the hole neither spends tries nor loops.
 
 6. **The gate re-runs a worker run the quota stopped; GitHub's attempt count is the cap.**
    - The issue-worker gets `run-name: "Issue worker #<issue>"` (from the label event or the
      dispatch input), so the runs list says which issue each run was for. `gh aw compile` keeps a
      frontmatter `run-name` (checked).
    - A pure function in `scripts/agent-gate/retry.ts` takes the open `agent` issues, the open agent
-     PRs' closing issues, the worker runs with their classification, the run ids named in agent PR
-     footers, and the quota reading, and returns at most one run to re-run with its reason. The
-     rule is the spec's list.
+     PRs' closing issues, the worker runs with their classification and reset time, the run ids
+     named in agent PR footers, and the time now, and returns at most one run to re-run with its
+     reason. The rule is the spec's list.
    - Classification is a pure function on what GitHub reports: a run whose `agent` job was
      `skipped` and whose pre-activation shows the quota notice is quota-skipped; a run whose
-     `agent` job failed and whose job log has `Request rejected (429)` is a z.ai 429. `run.ts` reads
-     the jobs, the pre-activation job's check annotations, and the agent job's log only for the
-     newest run of each candidate issue.
+     `agent` job failed and whose log has Claude's final `"terminal_reason":"api_error"` with
+     `Request rejected (429)` is a z.ai 429. `run.ts` reads the jobs, the pre-activation job's
+     check annotations, and the agent job's log only for the newest run of each candidate issue.
    - The gate calls `POST /actions/runs/{id}/rerun`: same event, same inputs, a new attempt. The
      re-run passes the issue check and the quota check again before any agent starts.
+   - **A GitHub re-run uses the first run's commit and workflow file.** A re-run does not pick up a
+     change merged to `main` after the first try: not a new prompt, skill or quota step, and not a
+     fix for what made the first try fail. A change that must reach the issue needs a new run (the
+     owner removes and adds the label `agent`, or dispatches the worker).
    - The cap is the run's `run_attempt` (fewer than 3), a GitHub fact; no marker comment is needed.
-     Each re-run shows on the issue's run list.
    - alerty: a separate `agent-retry.yml` re-runs any agent run that died on a z.ai API error
      (429, 5xx) or was quota-skipped, at most 3 attempts, one per pass with a 5-minute stagger,
-     timed from the reset in the 429 text plus a minute, or the notice's reset plus 30 minutes (its
-     quota reading lags a reset by 11 to 23 minutes), and it keeps watching for up to 45 minutes in
-     one job. We differ: the gate does it, only for the issue-worker, and it waits for a quota
-     reading below the limit instead of a clock; a lagging reading only delays the re-run. The
-     owner's first idea, a new dispatch per issue with a marker comment, would need its own count;
-     a re-run gets the count from GitHub.
+     and keeps watching for up to 45 minutes in one job. We differ: the gate does it, only for the
+     issue-worker, one run per pass. The owner's first idea, a new dispatch per issue with a marker
+     comment, would need its own count and would run the newest workflow; a re-run gets the count
+     from GitHub.
 
 7. **What wakes the gate for a re-run.**
    - The issue-worker gets a `wake_gate` job like the PR reviewer's (`needs` the agent, detection
      and safe-outputs jobs, `if: always()`, `actions: write` only, `gh workflow run
      agent-pr-gate.yml`). It runs after each worker run, also a skipped one. That pass usually finds
-     the quota still full and does nothing.
+     the reset still ahead and does nothing.
    - The later pass, after the reset, comes from the cron or from any other gate trigger (CI, a
      reviewer's end). GitHub documents that `schedule` runs can be delayed under high load,
      especially at the start of each hour, and that queued jobs may be dropped; it advises another
@@ -127,23 +160,24 @@ dispatched worker's end wakes nobody today.
 
 - [The cron is late or dropped after a reset] → the re-run waits for the next gate trigger. Each CI
   run, each reviewer end and each worker end also wakes the gate. The owner can dispatch the gate by
-  hand. If missed re-runs show up in the coach's weekly data, add a watching job as alerty does.
-- [The z.ai monitor endpoint changes or stops answering] → the agents run as before (no reading
-  means no skip), and the gate dispatches reviewers as before and re-runs nothing. The tests pin the
-  answer format we read.
-- [The quota reading lags a reset, as alerty measured] → the re-run comes later; it never comes too
-  early, because the reading is the condition.
-- [One more job holds the z.ai key] → the gate step gets it as an env variable and sends it only to
-  `api.z.ai`; the gate runs only `main`'s code. GitHub masks secrets in logs.
+  hand. Owner's decision: no watching job for now.
+- [z.ai changes its 429 text or the step's notice changes] → no reset time is read, and the gate
+  waits 5 hours. The tests pin both texts.
+- [A re-run starts before the window has really reset] → the agent's own quota step skips it with a
+  new notice and a new reset time; the 3-attempt cap bounds the tries.
+- [A re-run runs an old workflow] → see decision 6; the owner starts a new run when a fix must reach
+  the issue.
 - [A re-run repeats an output] → a run named in an agent PR's footer is never re-run; a 429 run
   that sent only a comment or a label may repeat it, which is harmless.
+- [A reviewer run's name is forged] → only the gate's token and the owner dispatch the reviewer; a
+  run by any other actor is never subtracted.
 - [A limit is wrong] → it is one number per workflow file, guarded by the test; a run that was
   skipped too early is re-run after the reset.
 
 ## Migration Plan
 
-1. Ship the quota module, the workflow steps, the reviewer hold and the re-run together in one PR,
-   with the lock files compiled. The gate gets `ZAI_KEY` in the same PR.
+1. Ship the workflow steps, the reviewer try rule and the re-run together in one PR, with the
+   lock files compiled. The gate gets no new secret.
 2. After the merge, watch the next quota hole: a skipped run's notice, the gate's wait for the
    reviewer, and a re-run after the reset.
 

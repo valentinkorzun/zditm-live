@@ -30,18 +30,62 @@ variable.
   quota is at the worker's limit
 - **THEN** the run is skipped
 
-### Requirement: The gate holds the reviewer during a quota hole
+### Requirement: The gate never holds the z.ai key
 
-The Agent PR gate SHALL read the same quota. Where it would dispatch the PR reviewer, it SHALL wait
-instead while the used share is at or above the reviewer's limit, and the wait SHALL name the share
-and the reset time. A wait for the quota SHALL NOT count as a review try. When the quota cannot be
-read, the gate SHALL dispatch as before.
+The Agent PR gate SHALL NOT receive the z.ai key or any secret other than the ones it had before
+this change. It SHALL learn about the quota only from GitHub facts of the agent runs: the quota
+step's notice and the agent job's log.
 
-#### Scenario: A PR is ready for review in a quota hole
+#### Scenario: Someone adds the key to the gate workflow
 
-- **WHEN** Verify passed on an agent PR's head, no verdict exists, and z.ai reports 95% used
-- **THEN** the gate dispatches no reviewer, posts no try marker, and logs that it waits for the
-  quota
+- **WHEN** `agent-pr-gate.yml` references `secrets.ANTHROPIC_API_KEY` or any new secret
+- **THEN** the tests fail
+
+### Requirement: The gate knows when a stopped run's quota resets
+
+For an agent run that the quota stopped, the gate SHALL take the reset time from the run itself: the
+quota step's notice (`resets at HH:MM UTC`, the first such time at or after the run ended), or the
+z.ai 429 text in the agent log (`Your limit will reset at YYYY-MM-DD HH:MM:SS`, which is z.ai time,
+UTC+8). When neither gives a time, the gate SHALL use 5 hours after the run ended.
+
+#### Scenario: The 429 of run 48799868941
+
+- **WHEN** the agent log says `Your limit will reset at 2026-12-11 22:45:30`
+- **THEN** the gate's reset time is 2026-12-11 14:45:30 UTC
+
+#### Scenario: A skipped run's notice
+
+- **WHEN** a run that ended at 23:50 UTC says `resets at 02:10 UTC`
+- **THEN** the gate's reset time is 02:10 UTC on the next day
+
+#### Scenario: No reset time in the run
+
+- **WHEN** a run died on a 429 whose text has no reset time
+- **THEN** the gate's reset time is 5 hours after the run ended
+
+### Requirement: A reviewer run skipped by the quota is not a review try
+
+PR reviewer runs SHALL carry the PR number and the head commit in their run name. For an agent PR's
+head, the gate SHALL count as review tries its own dispatch markers for that head, minus the
+reviewer runs for that PR and head that the gate's token started and that the quota step skipped.
+While the newest such skipped run's reset time is in the future, the gate SHALL wait where it would
+dispatch the reviewer, and the wait SHALL name the reset time.
+
+#### Scenario: The quota skips the first review
+
+- **WHEN** the gate dispatched the reviewer for a head once, that run was skipped by the quota with
+  `resets at 14:45 UTC`, and it is 14:30 UTC
+- **THEN** the gate counts no try for that head and waits until 14:45 UTC
+
+#### Scenario: After the reset
+
+- **WHEN** it is 14:46 UTC in the same case
+- **THEN** the gate dispatches the reviewer, and that dispatch is try 1
+
+#### Scenario: A reviewer run the owner started by hand
+
+- **WHEN** a reviewer run for the head was started by the owner, not the gate, and was skipped
+- **THEN** it does not change the gate's try count
 
 ### Requirement: The gate starts an issue again after the quota stopped its run
 
@@ -54,21 +98,22 @@ re-run one issue-worker run when all of these hold:
 - the run was skipped by the quota check, or its agent job failed on a z.ai 429 answer;
 - no agent pull request names that run in its gh-aw footer;
 - the run has had fewer than 3 attempts;
-- the gate reads the quota, and it is below the worker's limit.
+- the run's reset time has passed.
 
 When several runs qualify, the one for the oldest issue SHALL go first. The issue-worker SHALL wake
-the gate when it ends.
+the gate when it ends. A re-run uses the first run's commit and workflow file, not later changes.
 
 #### Scenario: The quota resets after a run died on 429
 
 - **WHEN** the newest run for issue #14 died on 429 [1308] with no PR, it is attempt 1, nothing else
-  runs, and z.ai now reports 10% used
+  runs, and its reset time 14:45:30 UTC has passed
 - **THEN** the gate re-runs that run, and the re-run checks the issue and the quota again before its
   agent starts
 
-#### Scenario: The quota is still full
+#### Scenario: Before the reset time
 
-- **WHEN** the newest run for an issue was skipped by the quota check and z.ai still reports 85%
+- **WHEN** the newest run for an issue was skipped by the quota check with `resets at 14:45 UTC`
+  and it is 14:40 UTC
 - **THEN** the gate re-runs nothing
 
 #### Scenario: Three attempts were spent

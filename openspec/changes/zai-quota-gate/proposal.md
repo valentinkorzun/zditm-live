@@ -15,15 +15,19 @@ resets, decided by code and not by a person or a model.
   reviewer 90, CI doctor 70; the future agent-coach gets 60. It prints the share and the UTC reset
   time. When the quota cannot be read, the run goes on. In the issue-worker it sits beside the
   existing issue check, and the run starts only when both pass.
-- **The gate holds the reviewer during a quota hole.** The Agent PR gate reads the same quota. While
-  the share is at or above the reviewer's limit, it waits instead of dispatching the PR reviewer, so
-  a quota hole does not use up a head's two review tries.
+- **The gate never holds the z.ai key.** It learns about the quota only from GitHub facts of the
+  stopped runs: the quota step's notice (`resets at HH:MM UTC`) or the z.ai 429 text in the agent
+  log (`reset at …`, z.ai time UTC+8), else 5 hours after the run ended. A guard test keeps any new
+  secret out of the gate workflow.
+- **A reviewer run skipped by the quota is not a review try.** Reviewer runs carry the PR number and
+  head in their run name; the gate does not count a gate-started run for that head that the quota
+  skipped, and waits for its reset instead of dispatching again.
 - **The gate starts a lost worker run again.** For an open issue labelled `agent` with no open agent
   PR, when the newest issue-worker run for that issue was skipped by the quota step or died on a
-  z.ai 429 before it sent a PR, and the quota is below the worker's limit again, the gate re-runs
-  that run, at most 3 attempts in all and one run per gate pass.
-- Issue-worker runs carry the issue number in their run name, so the gate can tell which issue a run
-  was for from GitHub's run list.
+  z.ai 429 before it sent a PR, and its reset time has passed, the gate re-runs that run, at most 3
+  attempts in all and one run per gate pass. A re-run uses the first run's commit and workflow.
+- Issue-worker and PR reviewer runs carry their issue, or their PR and head, in the run name, so the
+  gate can tell from GitHub's run list what a run was for.
 - The issue-worker wakes the gate when it ends, as the PR reviewer already does.
 - The gate's safety-net cron moves off minutes 0 and 30, where GitHub documents that schedules are
   most often delayed.
@@ -33,8 +37,8 @@ resets, decided by code and not by a person or a model.
 ### New Capabilities
 
 - `agent-quota`: how the agents and the Agent PR gate use the shared z.ai quota: the per-agent
-  quota check before a run, the gate's reviewer hold, and the re-run of an issue-worker run that the
-  quota stopped.
+  quota check before a run, reset times read from the stopped runs, review tries the quota skipped,
+  and the re-run of an issue-worker run that the quota stopped.
 
 ### Modified Capabilities
 
@@ -45,10 +49,7 @@ same way `agent-coach` does.
 ## Impact
 
 - `.github/workflows/issue-worker.md`, `pr-reviewer.md`, `ci-doctor.md` and their lock files: a
-  quota step, a combined top-level `if:`, the worker's run name and its gate wake-up job.
-- `.github/workflows/agent-pr-gate.yml`: the z.ai key reaches the gate step as `ZAI_KEY`, used only to
-  read the quota; the cron minute changes.
-- `scripts/agent-gate/`: a quota module, a retry module, a reviewer hold in `decide`, and I/O in
+  quota step, a combined top-level `if:`, run names, and the worker's gate wake-up job.
+- `.github/workflows/agent-pr-gate.yml`: the cron minute changes; no new secret.
+- `scripts/agent-gate/`: reset-time and retry modules, the review-try rule in `facts`, and I/O in
   `run.ts`; their tests, and guard tests in `workflows.spec.ts`.
-- The z.ai key `ANTHROPIC_API_KEY` is read by one more job, the gate, which runs only code from
-  `main`.

@@ -26,7 +26,8 @@
 - [x] 3.2 `facts.ts` and `run.ts`: the gate reads the quota once per pass with `ZAI_KEY` and sets
       `quotaHold` when it is at or over the reviewer's limit; `agent-pr-gate.yml` passes
       `ZAI_KEY: ${{ secrets.ANTHROPIC_API_KEY }}` to the gate step only. A test for the hold text
-      and for no hold without a reading
+      and for no hold without a reading. Superseded by group 6: the owner decided the gate never
+      holds the key
 
 ## 4. Worker re-run (TDD)
 
@@ -39,15 +40,33 @@
 - [x] 4.3 `pickRerun`: the spec's rule (open `agent` issue with no open agent PR, nothing queued or
       in progress, newest run for the issue quota-skipped or 429, not named in a PR footer,
       `run_attempt` < 3, quota read and below the worker's limit; oldest issue first, one per pass).
-      One test per condition, red first
+      One test per condition, red first. The quota condition is replaced in 6.3
 - [x] 4.4 `run.ts`: read the open `agent` issues, the issue-worker runs, and for the newest run of
       each candidate its jobs, annotations and agent log; call `POST /actions/runs/{id}/rerun`.
       The re-run pass runs even when there is no open agent PR. `--dry-run` prints it
 - [x] 4.5 `agent-pr-gate.yml`: cron `13,43 * * * *`, with the reason in a comment
 
+## 6. Rework after the owner's answers (TDD)
+
+- [ ] 6.1 Guard test in `workflows.spec.ts`: `agent-pr-gate.yml` references no `secrets.` other than
+      `AGENTS_APP_PRIVATE_KEY` (its secrets on main) and never `ANTHROPIC_API_KEY`; red on `ZAI_KEY`.
+      Then remove `ZAI_KEY`, `readQuota`, the quota field of the gate's facts and `quotaHold` in
+      `quota.ts`
+- [ ] 6.2 `retry.ts`: `resetFromNotice`, `resetFromLog` (z.ai time, UTC+8: run 48799868941's
+      `22:45:30` is 14:45:30 UTC) and `resumeAt` (5 hours after the run ended without either).
+      Tests first
+- [ ] 6.3 `pickRerun` takes each candidate's resume time and the time now instead of a quota
+      reading; `run.ts` reads the run's end, notices and log for it. Tests first
+- [ ] 6.4 `pr-reviewer.md`: `run-name: "PR reviewer #${{ inputs.pr }} ${{ inputs.head }}"`; guard
+      test first; compile
+- [ ] 6.5 Review tries (design 5): `facts.ts` subtracts the gate-started reviewer runs of the PR and
+      head that the quota skipped, and sets `quotaHold` until the newest one's reset; `run.ts` reads
+      the reviewer runs' names, actors, jobs and notices. Tests first
+- [ ] 6.6 `npm run verify` exits 0; the lock files match `gh aw compile`
+
 ## 5. Verify
 
 - [x] 5.1 `npm run verify` exits 0; the lock files match `gh aw compile`
 - [ ] 5.2 Live, after merge (the owner's): in the next quota hole, a skipped run shows the notice,
-      the gate waits for the reviewer instead of dispatching, and a lost worker run is re-run after
-      the reset
+      the gate counts no try for a skipped reviewer run and waits for its reset, and a lost worker run
+      is re-run after the reset
