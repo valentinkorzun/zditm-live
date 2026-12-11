@@ -27,7 +27,14 @@ export type RawReview = {
 	body: string | null;
 	submitted_at?: string;
 };
-export type RawRun = { status: string };
+export type RawRun = {
+	status: string;
+	conclusion: string | null;
+	created_at: string;
+	/** Start of the run's latest attempt; after queueing, so queue time does not count. */
+	run_started_at?: string;
+	updated_at: string;
+};
 export type RawClosedPr = {
 	number: number;
 	body: string | null;
@@ -46,6 +53,31 @@ export type Raw = {
 	reviewerRuns: RawRun[];
 	closedPrs: RawClosedPr[];
 };
+
+/** A PR reviewer run that fails faster than this died on the provider, not on the review. */
+export const REFUSED_RUN_MS = 8 * 60 * 1000;
+/** How long the gate stops dispatching a refused reviewer (design decision 11). */
+export const REFUSAL_PAUSE_MS = 60 * 60 * 1000;
+
+export type Refusal = { refused: boolean; retryAt: string };
+
+/**
+ * Whether the PR reviewer counts as refused (design decision 11): its two newest runs each failed
+ * in under REFUSED_RUN_MS, and the newer ended less than REFUSAL_PAUSE_MS before `now`.
+ * `retryAt` is the UTC time (HH:MM) the gate dispatches it again.
+ */
+export function reviewerRefusal(runs: readonly RawRun[], now: Date): Refusal {
+	const newest = runs
+		.toSorted((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at))
+		.slice(0, 2);
+	const diedFast = (r: RawRun) =>
+		r.conclusion === 'failure' &&
+		Date.parse(r.updated_at) - Date.parse(r.run_started_at ?? r.created_at) < REFUSED_RUN_MS;
+	if (newest.length < 2 || !newest.every(diedFast)) return { refused: false, retryAt: '' };
+	const retry = Date.parse(newest[0].updated_at) + REFUSAL_PAUSE_MS;
+	if (retry <= now.getTime()) return { refused: false, retryAt: '' };
+	return { refused: true, retryAt: new Date(retry).toISOString().slice(11, 16) };
+}
 
 export type Gathered =
 	| { kind: 'facts'; facts: PrFacts; issue: number | null; earlierAttempts: number[] }
@@ -95,7 +127,7 @@ function earlierAttemptsOf(closedPrs: readonly RawClosedPr[], issue: number, sel
 }
 
 /** What the gate knows about one agent PR, from the REST responses for its current head. */
-export function gatherFacts(raw: Raw): Gathered {
+export function gatherFacts(raw: Raw, now: Date = new Date()): Gathered {
 	const { pr } = raw;
 	if (pr.mergeable === null) {
 		return { kind: 'unknown', reason: 'GitHub is still checking whether it merges cleanly.' };
@@ -103,6 +135,7 @@ export function gatherFacts(raw: Raw): Gathered {
 	const head = pr.head.sha;
 	const reviews = raw.reviews.map(toReview);
 	const issue = linkedIssue(pr.body);
+	const refusal = reviewerRefusal(raw.reviewerRuns, now);
 	const earlierAttempts = issue === null ? [] : earlierAttemptsOf(raw.closedPrs, issue, pr.number);
 	return {
 		kind: 'facts',
@@ -120,6 +153,8 @@ export function gatherFacts(raw: Raw): Gathered {
 			// Dispatch runs carry no PR number (run-name is the workflow name), so any unfinished
 			// PR reviewer run counts, as in alerty-pl's gate: reviews then run one at a time.
 			reviewInProgress: raw.reviewerRuns.some((r) => r.status !== 'completed'),
+			reviewerRefused: refusal.refused,
+			reviewerRetryAt: refusal.retryAt,
 			closedAttempts: earlierAttempts.length
 		}
 	};

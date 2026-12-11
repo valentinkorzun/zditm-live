@@ -17,6 +17,10 @@ export type PrFacts = {
 	verdict: Verdict;
 	verdictReason: string;
 	reviewInProgress: boolean;
+	/** The PR reviewer's last two runs died fast (design decision 11); retry at `reviewerRetryAt`. */
+	reviewerRefused: boolean;
+	/** UTC HH:MM of the next dispatch while the reviewer is refused; '' otherwise. */
+	reviewerRetryAt: string;
 	/** Closed unmerged agent PRs of the linked issue, not counting this one. */
 	closedAttempts: number;
 };
@@ -61,9 +65,14 @@ export function decide(f: PrFacts): Action {
 	}
 	if (f.behindMain) return { kind: 'update-branch' };
 	if (f.verdict === 'none') {
-		return f.reviewInProgress
-			? { kind: 'wait', reason: 'The PR reviewer is running.' }
-			: { kind: 'dispatch-review' };
+		if (f.reviewInProgress) return { kind: 'wait', reason: 'The PR reviewer is running.' };
+		if (f.reviewerRefused) {
+			return {
+				kind: 'wait',
+				reason: `The PR reviewer failed twice in a row within minutes; next try at ${f.reviewerRetryAt} UTC.`
+			};
+		}
+		return { kind: 'dispatch-review' };
 	}
 	return { kind: 'merge' };
 }

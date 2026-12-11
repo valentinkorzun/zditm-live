@@ -127,7 +127,15 @@ async function main(): Promise<number> {
 				if (!dryRun) await carryOut(call);
 			}
 			// The run list was read once; count this dispatch so later PRs wait their turn.
-			if (action.kind === 'dispatch-review') reviewerRuns.push({ status: 'queued' });
+			if (action.kind === 'dispatch-review') {
+				const at = new Date().toISOString();
+				reviewerRuns.unshift({
+					status: 'queued',
+					conclusion: null,
+					created_at: at,
+					updated_at: at
+				});
+			}
 		} catch (error) {
 			failed++;
 			console.error(`#${number}: ${error instanceof Error ? error.message : String(error)}`);

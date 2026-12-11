@@ -11,6 +11,8 @@ function facts(overrides: Partial<PrFacts>): PrFacts {
 		verdict: 'approve',
 		verdictReason: '',
 		reviewInProgress: false,
+		reviewerRefused: false,
+		reviewerRetryAt: '',
 		closedAttempts: 0,
 		...overrides
 	};
@@ -37,6 +39,20 @@ describe('decide: gate merges only fully checked agent pull requests', () => {
 
 	test('no verdict on the current head: start the reviewer', () => {
 		expect(decide(facts({ verdict: 'none' }))).toEqual({ kind: 'dispatch-review' });
+	});
+
+	test('no verdict and the reviewer refused: wait, naming the time of the next try', () => {
+		expect(
+			decide(facts({ verdict: 'none', reviewerRefused: true, reviewerRetryAt: '12:40' }))
+		).toEqual({
+			kind: 'wait',
+			reason: 'The PR reviewer failed twice in a row within minutes; next try at 12:40 UTC.'
+		});
+	});
+
+	test('a refused reviewer does not hold back a PR it already approved', () => {
+		const f = facts({ verdict: 'approve', reviewerRefused: true, reviewerRetryAt: '12:40' });
+		expect(decide(f)).toEqual({ kind: 'merge' });
 	});
 
 	test('no verdict on the current head while the reviewer runs: wait', () => {

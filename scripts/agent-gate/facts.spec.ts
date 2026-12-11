@@ -4,11 +4,13 @@ import { AGENT_AUTHOR } from './decide.ts';
 import {
 	gatherFacts,
 	linkedIssue,
+	reviewerRefusal,
 	VERIFY_CHECK,
 	type Raw,
 	type RawCheckRun,
 	type RawClosedPr,
-	type RawReview
+	type RawReview,
+	type RawRun
 } from './facts.ts';
 
 const HEAD = 'bbb2222';
@@ -32,6 +34,21 @@ function review(overrides: Partial<RawReview> = {}): RawReview {
 		commit_id: HEAD,
 		body: 'Tests cover the change.',
 		submitted_at: '2026-12-11T10:00:00Z',
+		...overrides
+	};
+}
+
+const NOW = new Date('2026-12-11T12:00:00Z');
+
+/** A finished PR reviewer run that ran `minutes` and ended at `end` (ISO), after a minute queued. */
+function reviewerRun(end: string, minutes: number, overrides: Partial<RawRun> = {}): RawRun {
+	const started = new Date(Date.parse(end) - minutes * 60_000);
+	return {
+		status: 'completed',
+		conclusion: 'failure',
+		created_at: new Date(started.getTime() - 60_000).toISOString(),
+		run_started_at: started.toISOString(),
+		updated_at: end,
 		...overrides
 	};
 }
@@ -60,8 +77,8 @@ function raw(overrides: Partial<Raw> = {}): Raw {
 	};
 }
 
-function factsOf(r: Raw) {
-	const gathered = gatherFacts(r);
+function factsOf(r: Raw, now: Date = NOW) {
+	const gathered = gatherFacts(r, now);
 	if (gathered.kind !== 'facts') throw new Error(`expected facts, got: ${gathered.reason}`);
 	return gathered;
 }
@@ -99,6 +116,8 @@ describe('gatherFacts', () => {
 				verdict: 'approve',
 				verdictReason: 'Tests cover the change.',
 				reviewInProgress: false,
+				reviewerRefused: false,
+				reviewerRetryAt: '',
 				closedAttempts: 0
 			}
 		});
@@ -168,13 +187,110 @@ describe('gatherFacts: verdict', () => {
 	});
 
 	test('a PR reviewer run queued or running: review in progress', () => {
-		const r = raw({ reviews: [], reviewerRuns: [{ status: 'completed' }, { status: 'queued' }] });
+		const r = raw({
+			reviews: [],
+			reviewerRuns: [
+				reviewerRun('2026-12-11T11:50:00Z', 1, { status: 'queued', conclusion: null }),
+				reviewerRun('2026-12-11T11:00:00Z', 5, { conclusion: 'success' })
+			]
+		});
 		expect(factsOf(r).facts.reviewInProgress).toBe(true);
 	});
 
 	test('all PR reviewer runs finished: no review in progress', () => {
-		const r = raw({ reviews: [], reviewerRuns: [{ status: 'completed' }] });
+		const r = raw({
+			reviews: [],
+			reviewerRuns: [reviewerRun('2026-12-11T11:00:00Z', 5, { conclusion: 'success' })]
+		});
 		expect(factsOf(r).facts.reviewInProgress).toBe(false);
+	});
+});
+
+describe('reviewerRefusal: gate stops restarting a refused reviewer', () => {
+	test('provider refuses the reviewer: the last two runs failed fast, the newer 20 minutes ago', () => {
+		const runs = [reviewerRun('2026-12-11T11:40:00Z', 3), reviewerRun('2026-12-11T11:30:00Z', 2)];
+		expect(reviewerRefusal(runs, NOW)).toEqual({ refused: true, retryAt: '12:40' });
+	});
+
+	test('an hour has passed since the newer failure: not refused', () => {
+		const runs = [reviewerRun('2026-12-11T10:50:00Z', 3), reviewerRun('2026-12-11T10:40:00Z', 2)];
+		expect(reviewerRefusal(runs, NOW).refused).toBe(false);
+	});
+
+	test('exactly an hour after the newer failure: not refused', () => {
+		const runs = [reviewerRun('2026-12-11T11:00:00Z', 3), reviewerRun('2026-12-11T10:50:00Z', 2)];
+		expect(reviewerRefusal(runs, NOW).refused).toBe(false);
+	});
+
+	test('a slow failure among the last two: not refused', () => {
+		const runs = [reviewerRun('2026-12-11T11:40:00Z', 3), reviewerRun('2026-12-11T11:30:00Z', 9)];
+		expect(reviewerRefusal(runs, NOW).refused).toBe(false);
+	});
+
+	test('the newer failure is the slow one: not refused', () => {
+		const runs = [reviewerRun('2026-12-11T11:40:00Z', 9), reviewerRun('2026-12-11T11:30:00Z', 3)];
+		expect(reviewerRefusal(runs, NOW).refused).toBe(false);
+	});
+
+	test('a failure of exactly 8 minutes is not fast', () => {
+		const runs = [reviewerRun('2026-12-11T11:40:00Z', 8), reviewerRun('2026-12-11T11:30:00Z', 3)];
+		expect(reviewerRefusal(runs, NOW).refused).toBe(false);
+	});
+
+	test('time spent queued does not count: a long queue before a fast failure is still fast', () => {
+		const queued = (end: string) =>
+			reviewerRun(end, 3, { created_at: new Date(Date.parse(end) - 30 * 60_000).toISOString() });
+		const runs = [queued('2026-12-11T11:40:00Z'), queued('2026-12-11T11:30:00Z')];
+		expect(reviewerRefusal(runs, NOW).refused).toBe(true);
+	});
+
+	test('without run_started_at the run is timed from created_at', () => {
+		const runs = [
+			reviewerRun('2026-12-11T11:40:00Z', 3, { run_started_at: undefined }),
+			reviewerRun('2026-12-11T11:30:00Z', 9, { run_started_at: undefined })
+		];
+		// 3 + 1 minute queued = 4 minutes: fast; 9 + 1 = 10: slow
+		expect(reviewerRefusal(runs, NOW).refused).toBe(false);
+		runs[1] = reviewerRun('2026-12-11T11:30:00Z', 3, { run_started_at: undefined });
+		expect(reviewerRefusal(runs, NOW).refused).toBe(true);
+	});
+
+	test('one fast failure only: not refused', () => {
+		expect(reviewerRefusal([reviewerRun('2026-12-11T11:40:00Z', 3)], NOW).refused).toBe(false);
+		expect(reviewerRefusal([], NOW)).toEqual({ refused: false, retryAt: '' });
+	});
+
+	test('the newest run succeeded: not refused', () => {
+		const runs = [
+			reviewerRun('2026-12-11T11:45:00Z', 3, { conclusion: 'success' }),
+			reviewerRun('2026-12-11T11:40:00Z', 3),
+			reviewerRun('2026-12-11T11:30:00Z', 2)
+		];
+		expect(reviewerRefusal(runs, NOW).refused).toBe(false);
+	});
+
+	test('the newest run is still running: not refused', () => {
+		const runs = [
+			reviewerRun('2026-12-11T11:58:00Z', 1, { status: 'in_progress', conclusion: null }),
+			reviewerRun('2026-12-11T11:40:00Z', 3),
+			reviewerRun('2026-12-11T11:30:00Z', 2)
+		];
+		expect(reviewerRefusal(runs, NOW).refused).toBe(false);
+	});
+
+	test('the order of the list does not matter: the newest runs are found by time', () => {
+		const runs = [
+			reviewerRun('2026-12-11T11:30:00Z', 2),
+			reviewerRun('2026-12-11T11:40:00Z', 3),
+			reviewerRun('2026-12-11T11:45:00Z', 3, { conclusion: 'success' })
+		];
+		expect(reviewerRefusal(runs, NOW).refused).toBe(false);
+	});
+
+	test('gatherFacts reports the refusal and the retry time', () => {
+		const runs = [reviewerRun('2026-12-11T11:40:00Z', 3), reviewerRun('2026-12-11T11:30:00Z', 2)];
+		const { facts } = factsOf(raw({ reviews: [], reviewerRuns: runs }), NOW);
+		expect([facts.reviewerRefused, facts.reviewerRetryAt]).toEqual([true, '12:40']);
 	});
 });
 
