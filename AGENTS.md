@@ -22,7 +22,8 @@ PWA for Szczecin buses and trams on the ZDiTM open API. Read before working:
 
 ## Agents
 
-- An agent PR may change only the paths in `scripts/agent-gate/paths.ts`; the gate sends back any other.
+- An agent PR may change only the paths in `scripts/agent-gate/paths.ts` (`ALLOWED_PATHS`; a proven
+  coach PR: `COACH_PATHS`); the gate sends back or closes any other.
 - The Agent PR gate (`scripts/agent-gate/`, `.github/workflows/agent-pr-gate.yml`) merges agent PRs; agents never merge.
 - Code decides, AI proposes: an agent's write target comes from its trigger, never from the model
   (`scripts/agent-gate/workflows.spec.ts` fails on `target: "*"`). ci-doctor labels its issues `ci`;
@@ -34,9 +35,10 @@ PWA for Szczecin buses and trams on the ZDiTM open API. Read before working:
 
 ## Learned rules
 
-The agent-coach will keep this block from the agents' own runs (change agent-coach): rules only
-inside the markers, at most 20, at most 3 changed per PR, each with its evidence in brackets. Until
-the gate checks those bounds, it refuses every agent PR that touches this file.
+The agent-coach keeps this block from the agents' own runs (change agent-coach): rules only inside
+the markers, at most 20, at most 3 changed per PR, each with its evidence in brackets. The gate
+checks those bounds (`scripts/agent-gate/learned.ts`) only for a PR it proved came from the coach,
+refuses this file in every other agent PR, and never merges a coach PR: the owner does.
 
 <!-- learned:start -->
 <!-- learned:end -->

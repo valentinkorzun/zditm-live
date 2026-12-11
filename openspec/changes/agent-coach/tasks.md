@@ -61,21 +61,27 @@
 
 ## 4. Gate: coach path in decide and plan (design 5)
 
-- [ ] 4.1 `paths.ts`: `COACH_PATHS = ['tests/**', 'AGENTS.md']`, and `forbiddenFiles(files, paths)`
+- [x] 4.1 `paths.ts`: `COACH_PATHS = ['tests/**', 'AGENTS.md']`, and `forbiddenFiles(files, paths)`
   takes the list. Red tests:
   - the coach list refuses `src/x.ts` and `.claude/skills/x/SKILL.md`;
   - the default list still refuses `AGENTS.md`
-- [ ] 4.2 Red tests in `decide.spec.ts` for `coach: true`:
+  Done: `forbiddenFiles(files, paths = ALLOWED_PATHS)`; 12 cases in `paths.spec.ts`, red on the
+  missing export, then green
+- [x] 4.2 Red tests in `decide.spec.ts` for `coach: true`:
   - no linked issue → not refused for that;
   - a forbidden file → `close` with the reason, no dispatch;
   - `learnedProblem` set → `close`;
   - Verify failed → `close`;
   - Verify pending → `wait`;
   - all hold → `wait` with `needsOwner`, never `merge`, never `dispatch-review`.
-  A non-coach PR that changes `AGENTS.md` still gets the forbidden-files path. Then implement
-- [ ] 4.3 `plan.spec.ts`: the coach `close` closes the PR with a comment and dispatches nobody; the
-  owner note is posted once per head. Then implement
-- [ ] 4.4 `npm run verify` exits 0
+  A non-coach PR that changes `AGENTS.md` still gets the forbidden-files path. Then implement.
+  Done: action `close`, `decideCoach` first in `decide`; 10 cases, red (a coach PR was sent back
+  for its missing issue), then green. `behindMain` and `conflicts` are left to the owner: the gate
+  never updates a coach PR
+- [x] 4.3 `plan.spec.ts`: the coach `close` closes the PR with a comment and dispatches nobody; the
+  owner note is posted once per head. Then implement. Done: marker `coachWaits` (markers.ts), read
+  back as `ownerNotified`; `close` closes and comments on the PR only, even if it names an issue
+- [x] 4.4 `npm run verify` exits 0. Done: exit 0, 360 unit and browser tests and 14 build tests
 
 ## 5. Coach workflow (design 2)
 

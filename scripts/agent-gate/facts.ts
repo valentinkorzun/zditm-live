@@ -1,7 +1,7 @@
 import { COACH_WORKFLOW, isCoachRun, workflowOfBody, type RawActionsRun } from './coach.ts';
 import { isAgentPr, type PrFacts } from './decide.ts';
 import { learnedBlockProblem } from './learned.ts';
-import { GATE_LOGIN, isNeedsOwner, isReviewDispatched } from './markers.ts';
+import { GATE_LOGIN, isCoachWaits, isNeedsOwner, isReviewDispatched } from './markers.ts';
 import { resumeAt, type Notice } from './retry.ts';
 import { verdictFor, verdictReview, type Review } from './verdict.ts';
 
@@ -394,7 +394,7 @@ export function gatherFacts(raw: Raw, now: Date = new Date()): Gathered {
 			closedAttempts: earlierAttempts.length,
 			issueProblem: problem,
 			reviewTries: tries,
-			ownerNotified: gateNotes.some((b) => isNeedsOwner(b, head)),
+			ownerNotified: gateNotes.some((b) => isNeedsOwner(b, head) || isCoachWaits(b, head)),
 			quotaHold: hold,
 			coach,
 			learnedProblem: learnedProblemOf(raw, coach, files)

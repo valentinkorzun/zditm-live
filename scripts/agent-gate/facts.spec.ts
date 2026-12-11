@@ -735,6 +735,19 @@ describe('gatherFacts: a coach PR is proven by its footer and its run (agent-coa
 		expect(factsOf(raw()).facts.coach).toBe(false);
 	});
 
+	test("the gate's owner note for this head counts once; one for another head or by someone else does not", () => {
+		const note = (sha: string, login = 'github-actions[bot]'): RawComment => ({
+			user: { login },
+			body: `Agent PR gate: coach PR ${sha} waits for the owner. It passed.`,
+			created_at: '2026-12-11T11:00:00Z'
+		});
+		const notified = (comments: RawComment[]) =>
+			factsOf(coachPr({ coachRun: coachRun(), comments })).facts.ownerNotified;
+		expect(notified([note(HEAD)])).toBe(true);
+		expect(notified([note('aaa1111')])).toBe(false);
+		expect(notified([note(HEAD, 'valentinkorzun')])).toBe(false);
+	});
+
 	describe('its AGENTS.md edit is checked against the learned-block bounds (design 4)', () => {
 		const agents = readFileSync(new URL('../../AGENTS.md', import.meta.url), 'utf8');
 		const inBlock = agents.replace(

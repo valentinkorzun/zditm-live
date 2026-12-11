@@ -1,5 +1,5 @@
 import type { Action } from './decide.ts';
-import { needsOwner, reviewDispatched } from './markers.ts';
+import { coachWaits, needsOwner, reviewDispatched } from './markers.ts';
 
 /** One GitHub REST write. `app` calls use the agents' App token, `actions` the workflow token. */
 export type Call = {
@@ -20,6 +20,8 @@ export type PlanContext = {
 	ownerNotified: boolean;
 	/** The newest gate reviewer run for this head was skipped by the z.ai quota. */
 	previousSkipped: boolean;
+	/** The gate proved this PR the agent-coach's (change agent-coach, design 3). */
+	coach: boolean;
 };
 
 const closePr = (pr: number): Call => ({
@@ -47,10 +49,14 @@ const dispatch = (workflow: string, inputs: Record<string, string>): Call => ({
 export function plan(action: Action, ctx: PlanContext): Call[] {
 	const { pr, head, issue } = ctx;
 	switch (action.kind) {
-		case 'wait':
-			return action.needsOwner && !ctx.ownerNotified
-				? [comment(pr, needsOwner(head, action.reason))]
-				: [];
+		case 'wait': {
+			if (!action.needsOwner || ctx.ownerNotified) return [];
+			const note = ctx.coach ? coachWaits(head, action.reason) : needsOwner(head, action.reason);
+			return [comment(pr, note)];
+		}
+		case 'close':
+			// A coach PR has no issue to send back to: close it with the reason, start nobody.
+			return [closePr(pr), comment(pr, `Agent PR gate closed this coach PR: ${action.reason}`)];
 		case 'dispatch-review':
 			return [
 				dispatch('pr-reviewer.lock.yml', { pr: String(pr), head }),

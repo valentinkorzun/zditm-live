@@ -1,5 +1,5 @@
 import { MAX_REVIEW_TRIES } from './markers.ts';
-import { forbiddenFiles } from './paths.ts';
+import { COACH_PATHS, forbiddenFiles } from './paths.ts';
 import type { Verdict } from './verdict.ts';
 
 /** Agent PRs are opened by the agents' GitHub App (design decision 2). */
@@ -53,7 +53,9 @@ export type Action =
 	| { kind: 'update-branch' }
 	| { kind: 'merge' }
 	| { kind: 'send-back'; reason: string }
-	| { kind: 'give-up'; reason: string };
+	| { kind: 'give-up'; reason: string }
+	/** Close a coach PR with the reason; it has no issue, so no agent is started. */
+	| { kind: 'close'; reason: string };
 
 /** The gate takes only PRs the App opened with the label `agent`; people's PRs are left alone. */
 export function isAgentPr(author: string, labels: readonly string[]): boolean {
@@ -68,10 +70,35 @@ function sendBack(f: PrFacts, reason: string): Action {
 }
 
 /**
+ * A PR the gate proved the coach's (change agent-coach, design 5). It links no issue and gets no
+ * reviewer: the coach paths, the learned-block bounds and Verify are checked, a failure closes it,
+ * and a pass waits for the owner. The gate never merges, updates or reviews it.
+ */
+function decideCoach(f: PrFacts): Action {
+	const forbidden = forbiddenFiles(f.files, COACH_PATHS);
+	if (forbidden.length > 0) {
+		return {
+			kind: 'close',
+			reason: `It changes files the coach may not change: ${forbidden.join(', ')}`
+		};
+	}
+	if (f.learnedProblem) return { kind: 'close', reason: f.learnedProblem };
+	if (f.verify === 'failure') return { kind: 'close', reason: `Verify failed: ${f.verifyUrl}` };
+	if (f.verify !== 'success') return { kind: 'wait', reason: `Verify is ${f.verify}.` };
+	return {
+		kind: 'wait',
+		reason:
+			'It passed the origin, path, learned-block and Verify checks; only the owner merges a coach PR.',
+		needsOwner: true
+	};
+}
+
+/**
  * One action for one agent PR (spec agent-pipeline: "Gate merges only fully checked…",
- * "Failed agent pull requests go back…", "Agents give up…").
+ * "Failed agent pull requests go back…", "Agents give up…"; change agent-coach for coach PRs).
  */
 export function decide(f: PrFacts): Action {
+	if (f.coach) return decideCoach(f);
 	// No checked linked issue: close the PR and start no agent (plan dispatches nobody without one).
 	if (f.issueProblem) return { kind: 'send-back', reason: f.issueProblem };
 	const forbidden = forbiddenFiles(f.files);
