@@ -131,6 +131,14 @@ test('issue-worker runs carry their issue number in the run name (zai-quota-gate
 	);
 });
 
+test('PR reviewer runs carry the PR number and head in the run name (zai-quota-gate 5)', () => {
+	const pattern =
+		/^run-name: ['"]?PR reviewer #\$\{\{ inputs\.pr \}\} \$\{\{ inputs\.head \}\}['"]?\s*$/m;
+	const source = readFileSync(new URL('pr-reviewer.md', DIR), 'utf8');
+	expect(source.split(/^---$/m)[1] ?? '').toMatch(pattern);
+	expect(readFileSync(new URL('pr-reviewer.lock.yml', DIR), 'utf8')).toMatch(pattern);
+});
+
 describe('agent workflows: write targets are set by code', () => {
 	test("the reader finds the reviewer's review, pinned to the dispatched PR", () => {
 		expect(safeOutputs('pr-reviewer.md')).toContainEqual({

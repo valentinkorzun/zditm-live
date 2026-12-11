@@ -57,7 +57,7 @@
       Tests first
 - [x] 6.3 `pickRerun` takes each candidate's resume time and the time now instead of a quota
       reading; `run.ts` reads the run's end, notices and log for it. Tests first
-- [ ] 6.4 `pr-reviewer.md`: `run-name: "PR reviewer #${{ inputs.pr }} ${{ inputs.head }}"`; guard
+- [x] 6.4 `pr-reviewer.md`: `run-name: "PR reviewer #${{ inputs.pr }} ${{ inputs.head }}"`; guard
       test first; compile
 - [ ] 6.5 Review tries (design 5): `facts.ts` subtracts the gate-started reviewer runs of the PR and
       head that the quota skipped, and sets `quotaHold` until the newest one's reset; `run.ts` reads

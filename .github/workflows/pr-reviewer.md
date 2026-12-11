@@ -45,6 +45,9 @@ on:
         print(f"z.ai 5-hour quota {pct}% used (limit {limit}%, resets at {at} UTC); the run goes on")
         '
 if: ${{ needs.pre_activation.outputs.zai_quota_result == 'success' }}
+# The run list then says which PR and head a run was for; the gate does not count a run the quota
+# skipped as a review try (change zai-quota-gate, decision 5).
+run-name: 'PR reviewer #${{ inputs.pr }} ${{ inputs.head }}'
 permissions:
   contents: read
   issues: read
