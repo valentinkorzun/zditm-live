@@ -28,13 +28,14 @@ Node 24 (see `.nvmrc`).
 npm install
 npm run dev          # dev server
 npm test             # component tests (Chromium) and logic tests (Node)
-npm run test:build   # production build, then tests on the files in build/
+npm run test:build   # production build, then tests on its files and on the app in a browser
 npm run check        # type check
 npm run lint         # Prettier and ESLint
 npm run generate-pwa-assets   # regenerate PNG icons from static/icon.svg
 ```
 
-Component tests run in a real browser; install it once with `npx playwright install chromium`.
+Component tests and the browser tests of the production build run in a real browser; install it
+once with `npx playwright install chromium`.
 
 ## Deploy
 

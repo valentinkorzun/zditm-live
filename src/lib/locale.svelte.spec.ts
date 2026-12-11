@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { getLocale } from '#lib/paraglide/runtime.js';
+import { getLocale, localStorageKey } from '#lib/paraglide/runtime.js';
 
 function browserPrefers(...languages: string[]) {
 	vi.spyOn(window.navigator, 'languages', 'get').mockReturnValue(languages);
@@ -30,5 +30,12 @@ describe('locale resolution', () => {
 		browserPrefers(locale);
 
 		expect(getLocale()).toBe(locale);
+	});
+
+	it('uses the locale stored on an earlier visit, even when the browser prefers another one', () => {
+		localStorage.setItem(localStorageKey, 'uk');
+		browserPrefers('en-US', 'en');
+
+		expect(getLocale()).toBe('uk');
 	});
 });

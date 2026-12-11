@@ -2,6 +2,7 @@
 	import { onMount } from 'svelte';
 	import { pwaInfo } from 'virtual:pwa-info';
 	import favicon from '#lib/assets/favicon.svg';
+	import LanguageSwitcher from '#lib/LanguageSwitcher.svelte';
 	import { m } from '#lib/paraglide/messages.js';
 	import { getLocale } from '#lib/paraglide/runtime.js';
 	import type { LayoutProps } from './$types';
@@ -28,6 +29,10 @@
 		<link rel="manifest" href={pwaInfo.webManifest.href} />
 	{/if}
 </svelte:head>
+
+<header>
+	<LanguageSwitcher />
+</header>
 
 {@render children()}
 

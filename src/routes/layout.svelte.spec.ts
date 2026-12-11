@@ -2,6 +2,7 @@ import { page } from 'vitest/browser';
 import { createRawSnippet } from 'svelte';
 import { afterEach, describe, expect, it } from 'vitest';
 import { render } from 'vitest-browser-svelte';
+import { m } from '#lib/paraglide/messages.js';
 import { localStorageKey } from '#lib/paraglide/runtime.js';
 import Layout from './+layout.svelte';
 
@@ -30,6 +31,15 @@ describe('root layout', () => {
 		await render(Layout, props);
 
 		await expect.element(page.getByText('page content')).toBeInTheDocument();
+	});
+
+	it('shows the language switcher on the page', async () => {
+		await render(Layout, props);
+
+		const switcher = page.getByRole('group', { name: m.language_label() });
+		for (const code of ['EN', 'PL', 'UK']) {
+			await expect.element(switcher.getByRole('button', { name: code })).toBeInTheDocument();
+		}
 	});
 
 	it('declares the active locale in the lang attribute of <html>', async () => {

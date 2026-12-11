@@ -1,5 +1,6 @@
 {
 	"$schema": "https://inlang.com/schema/inlang-message-format",
 	"app_tagline": "Відправлення і розташування транспорту у реальному часі: автобуси й трамваї Щецина",
-	"data_source_label": "Дані:"
+	"data_source_label": "Дані:",
+	"language_label": "Мова"
 }
