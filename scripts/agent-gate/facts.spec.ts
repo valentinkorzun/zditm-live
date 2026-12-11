@@ -9,6 +9,7 @@ import {
 	type RawCheckRun,
 	type RawClosingIssue,
 	type RawClosedPr,
+	type RawComment,
 	type RawReview,
 	type RawRun
 } from './facts.ts';
@@ -79,6 +80,7 @@ function raw(overrides: Partial<Raw> = {}): Raw {
 		reviews: [review()],
 		reviewerRuns: [],
 		closedPrs: [],
+		comments: [],
 		...overrides
 	};
 }
@@ -152,7 +154,9 @@ describe('gatherFacts', () => {
 				reviewerRefused: false,
 				reviewerRetryAt: '',
 				closedAttempts: 0,
-				issueProblem: ''
+				issueProblem: '',
+				reviewTries: 0,
+				ownerNotified: false
 			}
 		});
 	});
@@ -348,5 +352,39 @@ describe('gatherFacts: earlier attempts', () => {
 		const r = raw({ closingIssues: [], closedPrs: [closedPr()] });
 		const gathered = factsOf(r);
 		expect([gathered.issue, gathered.facts.closedAttempts]).toEqual([null, 0]);
+	});
+});
+
+describe("gatherFacts: the gate's review tries on the current head", () => {
+	const GATE = 'github-actions[bot]';
+	const note = (body: string, login = GATE): RawComment => ({ user: { login }, body });
+	const tried = (sha: string, n: number) =>
+		note(`Agent PR gate: reviewer dispatched for ${sha} (try ${n} of 2)`);
+
+	test("counts only the gate's markers for the current head", () => {
+		const comments = [
+			tried(HEAD, 1),
+			tried('aaa1111', 1),
+			note(`Agent PR gate: reviewer dispatched for ${HEAD} (try 2 of 2)`, 'someone'),
+			note('Please review again'),
+			tried(HEAD, 2)
+		];
+		expect(factsOf(raw({ comments })).facts.reviewTries).toBe(2);
+	});
+
+	test('a new head starts with no tries', () => {
+		const comments = [tried('aaa1111', 1), tried('aaa1111', 2)];
+		expect(factsOf(raw({ comments })).facts.reviewTries).toBe(0);
+	});
+
+	test('the owner was told about this head only by the gate’s note for this head', () => {
+		const told = (sha: string, login = GATE) =>
+			note(
+				`Agent PR gate: no reviewer verdict for ${sha} after 2 tries; this PR needs the owner. x`,
+				login
+			);
+		expect(factsOf(raw({ comments: [told(HEAD)] })).facts.ownerNotified).toBe(true);
+		expect(factsOf(raw({ comments: [told('aaa1111')] })).facts.ownerNotified).toBe(false);
+		expect(factsOf(raw({ comments: [told(HEAD, 'someone')] })).facts.ownerNotified).toBe(false);
 	});
 });

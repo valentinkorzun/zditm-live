@@ -1,4 +1,5 @@
 import { isAgentPr, type PrFacts } from './decide.ts';
+import { GATE_LOGIN, isNeedsOwner, isReviewDispatched } from './markers.ts';
 import { verdictFor, verdictReview, type Review } from './verdict.ts';
 
 /** The CI job required on `main` (branch protection); a test keeps it equal to ci.yml. */
@@ -51,6 +52,9 @@ export type RawClosedPr = {
 	labels: { name: string }[];
 };
 
+/** A comment on the PR (`GET issues/{n}/comments`). */
+export type RawComment = { user: { login: string } | null; body: string | null };
+
 export type Raw = {
 	pr: RawPr;
 	/** The issues GitHub closes when this PR merges (design decision 5). */
@@ -62,6 +66,7 @@ export type Raw = {
 	reviews: RawReview[];
 	reviewerRuns: RawRun[];
 	closedPrs: RawClosedPr[];
+	comments: RawComment[];
 };
 
 /** A PR reviewer run that fails faster than this died on the provider, not on the review. */
@@ -163,6 +168,10 @@ export function gatherFacts(raw: Raw, now: Date = new Date()): Gathered {
 	const head = pr.head.sha;
 	const reviews = raw.reviews.map(toReview);
 	const { issue, problem } = linkedIssue(raw.closingIssues);
+	// Only the gate's own markers count; a forged one can only stop the gate sooner (design 14).
+	const gateNotes = raw.comments
+		.filter((c) => c.user?.login === GATE_LOGIN)
+		.map((c) => c.body ?? '');
 	const refusal = reviewerRefusal(raw.reviewerRuns, now);
 	const earlierAttempts = issue === null ? [] : earlierAttemptsOf(raw.closedPrs, issue, pr.number);
 	return {
@@ -184,7 +193,9 @@ export function gatherFacts(raw: Raw, now: Date = new Date()): Gathered {
 			reviewerRefused: refusal.refused,
 			reviewerRetryAt: refusal.retryAt,
 			closedAttempts: earlierAttempts.length,
-			issueProblem: problem
+			issueProblem: problem,
+			reviewTries: gateNotes.filter((b) => isReviewDispatched(b, head)).length,
+			ownerNotified: gateNotes.some((b) => isNeedsOwner(b, head))
 		}
 	};
 }

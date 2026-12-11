@@ -15,6 +15,8 @@ function facts(overrides: Partial<PrFacts>): PrFacts {
 		reviewerRetryAt: '',
 		closedAttempts: 0,
 		issueProblem: '',
+		reviewTries: 0,
+		ownerNotified: false,
 		...overrides
 	};
 }
@@ -132,5 +134,28 @@ describe('decide: agents give up instead of looping', () => {
 
 	test('the first PR of an issue to be closed: send back', () => {
 		expect(decide(facts({ verify: 'failure', closedAttempts: 0 })).kind).toBe('send-back');
+	});
+});
+
+describe('decide: gate stops after two reviews of one head without a verdict', () => {
+	test('one try without a verdict: dispatch the reviewer again', () => {
+		expect(decide(facts({ verdict: 'none', reviewTries: 1 }))).toEqual({ kind: 'dispatch-review' });
+	});
+
+	test('reviewer ends twice without a verdict: wait for the owner, no third dispatch', () => {
+		expect(decide(facts({ verdict: 'none', reviewTries: 2 }))).toEqual({
+			kind: 'wait',
+			reason: 'The PR reviewer gave no verdict on this head in 2 tries; the owner decides.',
+			needsOwner: true
+		});
+	});
+
+	test('a verdict on the head lifts the stop', () => {
+		expect(decide(facts({ verdict: 'approve', reviewTries: 2 }))).toEqual({ kind: 'merge' });
+	});
+
+	test('a running reviewer is still waited for, not reported to the owner', () => {
+		const f = facts({ verdict: 'none', reviewTries: 2, reviewInProgress: true });
+		expect(decide(f)).toEqual({ kind: 'wait', reason: 'The PR reviewer is running.' });
 	});
 });

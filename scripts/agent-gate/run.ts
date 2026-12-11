@@ -173,8 +173,9 @@ async function main(): Promise<number> {
 		try {
 			const pr = await prDetail(number);
 			const head = pr.head.sha;
-			const [closing, files, checks, compare, reviews] = await Promise.all([
+			const [closing, comments, files, checks, compare, reviews] = await Promise.all([
 				closingIssues(number),
+				all<Raw['comments'][number]>(`/issues/${number}/comments`),
 				all<Raw['files'][number]>(`/pulls/${number}/files`),
 				api<{ check_runs: Raw['checkRuns'] }>(
 					`/commits/${head}/check-runs?filter=latest&check_name=${encodeURIComponent(VERIFY_CHECK)}`
@@ -190,7 +191,8 @@ async function main(): Promise<number> {
 				behindBy: compare.behind_by,
 				reviews,
 				reviewerRuns,
-				closedPrs
+				closedPrs,
+				comments
 			});
 			if (gathered.kind === 'unknown') {
 				console.log(`#${number} ${head.slice(0, 7)}: wait (${gathered.reason})`);
@@ -198,7 +200,15 @@ async function main(): Promise<number> {
 			}
 			const action = decide(gathered.facts);
 			const { issue, earlierAttempts } = gathered;
-			const calls = plan(action, { pr: number, head, issue, earlierAttempts });
+			const { reviewTries, ownerNotified } = gathered.facts;
+			const calls = plan(action, {
+				pr: number,
+				head,
+				issue,
+				earlierAttempts,
+				reviewTries,
+				ownerNotified
+			});
 			const why = 'reason' in action ? ` (${action.reason})` : '';
 			console.log(`#${number} ${head.slice(0, 7)}: ${action.kind}${why}`);
 			for (const call of calls) {
