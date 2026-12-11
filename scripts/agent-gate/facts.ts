@@ -53,7 +53,11 @@ export type RawClosedPr = {
 };
 
 /** A comment on the PR (`GET issues/{n}/comments`). */
-export type RawComment = { user: { login: string } | null; body: string | null };
+export type RawComment = {
+	user: { login: string } | null;
+	body: string | null;
+	created_at: string;
+};
 
 export type Raw = {
 	pr: RawPr;
@@ -159,6 +163,19 @@ function earlierAttemptsOf(closedPrs: readonly RawClosedPr[], issue: number, sel
 		.toSorted((a, b) => a - b);
 }
 
+/**
+ * When the gate last asked for a review of `head`: its newest marker for that head, or null.
+ * A review's `commit_id` is not a record of what the reviewer read (GitHub moved PR #7's approval
+ * to the head that `update-branch` made later), so a verdict counts only when it was submitted
+ * after the gate asked for that exact head (design decision 3).
+ */
+function reviewAskedAt(comments: readonly RawComment[], head: string): number | null {
+	const times = comments
+		.filter((c) => c.user?.login === GATE_LOGIN && isReviewDispatched(c.body ?? '', head))
+		.map((c) => Date.parse(c.created_at));
+	return times.length === 0 ? null : Math.max(...times);
+}
+
 /** What the gate knows about one agent PR, from the REST responses for its current head. */
 export function gatherFacts(raw: Raw, now: Date = new Date()): Gathered {
 	const { pr } = raw;
@@ -166,7 +183,10 @@ export function gatherFacts(raw: Raw, now: Date = new Date()): Gathered {
 		return { kind: 'unknown', reason: 'GitHub is still checking whether it merges cleanly.' };
 	}
 	const head = pr.head.sha;
-	const reviews = raw.reviews.map(toReview);
+	const askedAt = reviewAskedAt(raw.comments, head);
+	const reviews = raw.reviews
+		.map(toReview)
+		.filter((r) => askedAt !== null && Date.parse(r.submittedAt) > askedAt);
 	const { issue, problem } = linkedIssue(raw.closingIssues);
 	// Only the gate's own markers count; a forged one can only stop the gate sooner (design 14).
 	const gateNotes = raw.comments

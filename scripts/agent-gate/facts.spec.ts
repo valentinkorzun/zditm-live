@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, test } from 'vitest';
-import { AGENT_AUTHOR } from './decide.ts';
+import { AGENT_AUTHOR, decide } from './decide.ts';
 import {
 	gatherFacts,
 	reviewerRefusal,
@@ -70,6 +70,15 @@ function closedPr(overrides: Partial<RawClosedPr> = {}): RawClosedPr {
 	};
 }
 
+/** The gate's marker that it dispatched the reviewer for `sha` (design decision 14). */
+function marker(sha: string, at: string, n = 1, login = 'github-actions[bot]'): RawComment {
+	return {
+		user: { login },
+		body: `Agent PR gate: reviewer dispatched for ${sha} (try ${n} of 2)`,
+		created_at: at
+	};
+}
+
 function raw(overrides: Partial<Raw> = {}): Raw {
 	return {
 		pr: { number: 5, body: 'Adds Polish.\n\nCloses #12', head: { sha: HEAD }, mergeable: true },
@@ -80,7 +89,8 @@ function raw(overrides: Partial<Raw> = {}): Raw {
 		reviews: [review()],
 		reviewerRuns: [],
 		closedPrs: [],
-		comments: [],
+		// the gate asked for this head before the default review (10:00) was submitted
+		comments: [marker(HEAD, '2026-12-11T09:50:00Z')],
 		...overrides
 	};
 }
@@ -155,7 +165,7 @@ describe('gatherFacts', () => {
 				reviewerRetryAt: '',
 				closedAttempts: 0,
 				issueProblem: '',
-				reviewTries: 0,
+				reviewTries: 1,
 				ownerNotified: false
 			}
 		});
@@ -355,9 +365,61 @@ describe('gatherFacts: earlier attempts', () => {
 	});
 });
 
+describe("gatherFacts: a verdict counts only after the gate's marker for this head (design 3)", () => {
+	test('PR #7: GitHub moved the approval of 6c1ff62 to be1fc61; no marker for be1fc61, so no verdict', () => {
+		const head = 'be1fc61cbc26ae9f44c8d23d665473fd33b03675';
+		const r = raw({
+			pr: { ...raw().pr, number: 7, head: { sha: head } },
+			comments: [marker('6c1ff6211363809da3ff71293533cacb80e1ad41', '2026-12-11T10:53:08Z')],
+			reviews: [review({ commit_id: head, submitted_at: '2026-12-11T11:11:41Z' })]
+		});
+		const { facts } = factsOf(r);
+		expect([facts.verdict, facts.verdictReason]).toEqual(['none', '']);
+		expect(decide(facts).kind).toBe('dispatch-review');
+	});
+
+	test('a marker for the head, then an approval on the head: approve', () => {
+		const r = raw({
+			comments: [marker(HEAD, '2026-12-11T09:50:00Z')],
+			reviews: [review({ submitted_at: '2026-12-11T10:00:00Z' })]
+		});
+		expect(factsOf(r).facts.verdict).toBe('approve');
+	});
+
+	test('no marker for the head: no verdict', () => {
+		expect(factsOf(raw({ comments: [] })).facts.verdict).toBe('none');
+	});
+
+	test('a review submitted before the newest marker for the head does not count', () => {
+		const r = raw({
+			comments: [marker(HEAD, '2026-12-11T09:00:00Z', 1), marker(HEAD, '2026-12-11T11:00:00Z', 2)],
+			reviews: [review({ submitted_at: '2026-12-11T10:00:00Z' })]
+		});
+		expect(factsOf(r).facts.verdict).toBe('none');
+	});
+
+	test('changes and reject need the marker too', () => {
+		const old = { submitted_at: '2026-12-11T09:00:00Z' };
+		const late = [marker(HEAD, '2026-12-11T09:30:00Z')];
+		const changes = review({ ...old, state: 'CHANGES_REQUESTED', body: 'No test.' });
+		const reject = review({ ...old, state: 'CHANGES_REQUESTED', body: 'Reject: wrong.' });
+		expect(factsOf(raw({ comments: late, reviews: [changes] })).facts.verdict).toBe('none');
+		expect(factsOf(raw({ comments: late, reviews: [reject] })).facts.verdict).toBe('none');
+	});
+
+	test('a marker for the head written by someone else does not count', () => {
+		const r = raw({ comments: [marker(HEAD, '2026-12-11T09:50:00Z', 1, 'someone')] });
+		expect(factsOf(r).facts.verdict).toBe('none');
+	});
+});
+
 describe("gatherFacts: the gate's review tries on the current head", () => {
 	const GATE = 'github-actions[bot]';
-	const note = (body: string, login = GATE): RawComment => ({ user: { login }, body });
+	const note = (body: string, login = GATE): RawComment => ({
+		user: { login },
+		body,
+		created_at: '2026-12-11T09:00:00Z'
+	});
 	const tried = (sha: string, n: number) =>
 		note(`Agent PR gate: reviewer dispatched for ${sha} (try ${n} of 2)`);
 
