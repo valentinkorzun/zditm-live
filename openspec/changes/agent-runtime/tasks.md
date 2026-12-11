@@ -36,7 +36,7 @@
 ## 6. Secrets (owner) and merge of this change
 
 - [x] 6.1 Owner sets `ANTHROPIC_API_KEY` (separate z.ai key, Personal Coding Plan tab) with `gh secret set`; `gh secret list` shows it
-- [ ] 6.2 This change is merged through a PR with Verify green (main is protected)
+- [x] 6.2 This change is merged through a PR with Verify green (main is protected): #3 (3f35b8c); the lock-file check failed on an unrecompiled `.md` commit and passed after its revert; after the merge CI on `main` passed and the gate ran on its own (`Nothing to do`)
 
 ## 7. End-to-end proof
 
