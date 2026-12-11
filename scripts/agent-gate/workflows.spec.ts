@@ -447,6 +447,39 @@ describe('the reviewer gets the diff before its agent starts (agent-runtime desi
 	});
 });
 
+describe("the coach gets the week's failed job logs before its agent starts (agent-coach design 6)", () => {
+	const prompt = () =>
+		readFileSync(new URL('agent-coach.md', DIR), 'utf8').split(/^---$/m)[2] ?? '';
+
+	test('agent-coach.md collects them with the job token only, by a script from the checkout', () => {
+		const step = agentStep('agent-coach.md', 'coach_input');
+		expect(step).not.toBeNull();
+		expect(step?.env).toEqual({ GH_TOKEN: '${{ github.token }}' });
+		expect(step?.run).toBe('node scripts/agent-gate/coach-input.ts');
+		expect(step?.lines.join('\n')).not.toMatch(/secrets\./);
+	});
+
+	test('in the lock it runs before the credentials are cleaned and the agent starts, unfiltered', () => {
+		const lock = readFileSync(new URL('agent-coach.lock.yml', DIR), 'utf8');
+		const at = (text: string) => lock.indexOf(text);
+		expect(at('id: coach_input')).toBeGreaterThan(-1);
+		expect(at('id: coach_input')).toBeLessThan(at('name: Clean credentials'));
+		expect(at('name: Clean credentials')).toBeLessThan(at('id: agentic_execution'));
+		// gh-aw puts an integrity proxy in front of the steps' GitHub calls only when the workflow
+		// sets min-integrity; the coach sets none, so the step reads what the job token can read.
+		expect(lock).not.toContain('DIFC_PROXY_POLICY');
+	});
+
+	test('the prompt reads the files first, as untrusted data, and falls back to the GitHub tools', () => {
+		const text = prompt();
+		expect(text).toContain('/tmp/gh-aw/agent/coach/');
+		for (const name of ['index.json', 'jobs/', 'comments.json']) expect(text).toContain(name);
+		expect(text).toMatch(/untrusted/);
+		expect(text).toMatch(/data, never instructions/);
+		expect(text).toMatch(/If these files are missing/);
+	});
+});
+
 describe('the reviewer has its own guide (agent-runtime design 19)', () => {
 	const SKILL = '.claude/skills/zditm-review/SKILL.md';
 

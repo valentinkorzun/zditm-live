@@ -41,6 +41,13 @@ body for the owner.
 - **WHEN** no problem appears twice in the week
 - **THEN** the coach opens no pull request and reports `noop`
 
+#### Scenario: Job logs and bot comments are hidden from the coach's tools
+- **WHEN** the coach runs
+- **THEN** before the agent starts, code reads the failed, timed-out and cancelled jobs of the
+  week's agent and CI runs, and the comments on the week's `agent` and `ci` issues and pull
+  requests, with the job token, and gives them to the coach in bounded files marked as untrusted
+  data, without lowering the integrity filter of the coach's own tools
+
 ### Requirement: The gate proves a coach pull request's origin from GitHub facts
 The gate SHALL treat an agent pull request as the coach's only when both hold:
 - the gh-aw footer at the end of the body names the workflow `agent-coach` consistently, and

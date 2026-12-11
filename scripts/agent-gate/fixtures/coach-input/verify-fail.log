@@ -1,0 +1,70 @@
+﻿2026-12-11T14:11:22.5760737Z Current runner version: '2.338.2'
+2026-12-11T14:11:22.5776507Z ##[group]Runner Image Provisioner
+2026-12-11T14:11:22.5777158Z Hosted Compute Agent
+2026-12-11T14:12:11.4196736Z  [32m✓[39m [30m[43m client (chromium) [49m[39m src/routes/layout.svelte.spec.ts [2m([22m[2m4 tests[22m[2m)[22m[32m 87[2mms[22m[39m
+2026-12-11T14:12:11.4841182Z  [32m✓[39m [30m[42m server [49m[39m scripts/i18n/compile.spec.ts [2m([22m[2m4 tests[22m[2m)[22m[32m 129[2mms[22m[39m
+2026-12-11T14:12:11.5043820Z  [32m✓[39m [30m[43m client (chromium) [49m[39m src/routes/page.svelte.spec.ts [2m([22m[2m2 tests[22m[2m)[22m[32m 27[2mms[22m[39m
+2026-12-11T14:12:11.5412092Z  [32m✓[39m [30m[42m server [49m[39m scripts/agent-gate/allowed-files.spec.ts [2m([22m[2m1 test[22m[2m)[22m[32m 5[2mms[22m[39m
+2026-12-11T14:12:11.5581629Z  [32m✓[39m [30m[42m server [49m[39m tests/config/wrangler.spec.ts [2m([22m[2m3 tests[22m[2m)[22m[32m 5[2mms[22m[39m
+2026-12-11T14:12:11.5657233Z  [32m✓[39m [30m[43m client (chromium) [49m[39m src/lib/language-switcher.svelte.spec.ts [2m([22m[2m4 tests[22m[2m)[22m[32m 292[2mms[22m[39m
+2026-12-11T14:12:11.6401841Z  [32m✓[39m [30m[42m server [49m[39m src/lib/messages.spec.ts [2m([22m[2m2 tests[22m[2m)[22m[32m 5[2mms[22m[39m
+2026-12-11T14:12:11.6791379Z  [31m❯[39m [30m[42m server [49m[39m src/lib/sendback-probe.spec.ts [2m([22m[2m1 test[22m[2m | [22m[31m1 failed[39m[2m)[22m[32m 6[2mms[22m[39m
+2026-12-11T14:12:11.6792443Z [31m   [31m×[31m send-back probe[39m[32m 5[2mms[22m[39m
+2026-12-11T14:12:11.8408888Z  [32m✓[39m [30m[42m server [49m[39m scripts/i18n/vite.spec.ts [2m([22m[2m10 tests[22m[2m)[22m[32m 3[2mms[22m[39m
+2026-12-11T14:12:11.8448096Z 
+2026-12-11T14:12:11.8449341Z [31m⎯⎯⎯⎯⎯⎯⎯[39m[1m[41m Failed Tests 1 [49m[22m[31m⎯⎯⎯⎯⎯⎯⎯[39m
+2026-12-11T14:12:11.8449709Z 
+2026-12-11T14:12:11.8451814Z [41m[1m FAIL [22m[49m [30m[42m server [49m[39m src/lib/sendback-probe.spec.ts[2m > [22msend-back probe
+2026-12-11T14:12:11.8456780Z [31m[1mAssertionError[22m: expected 1 to be 2 // Object.is equality[39m
+2026-12-11T14:12:11.8457229Z 
+2026-12-11T14:12:11.8457494Z [32m- Expected[39m
+2026-12-11T14:12:11.8457817Z [31m+ Received[39m
+2026-12-11T14:12:11.8458069Z 
+2026-12-11T14:12:11.8458286Z [32m- 2[39m
+2026-12-11T14:12:11.8458534Z [31m+ 1[39m
+2026-12-11T14:12:11.8458733Z 
+2026-12-11T14:12:11.8459077Z [36m [2m❯[22m src/lib/sendback-probe.spec.ts:[2m5:12[22m[39m
+2026-12-11T14:12:11.8472372Z     [90m  3|[39m
+2026-12-11T14:12:11.8472978Z     [90m  4|[39m [34mtest[39m([32m'send-back probe'[39m[33m,[39m () [33m=>[39m {
+2026-12-11T14:12:11.8474030Z     [90m  5|[39m  [34mexpect[39m([34m1[39m)[33m.[39m[34mtoBe[39m([34m2[39m)[33m;[39m
+2026-12-11T14:12:11.8474559Z     [90m   |[39m            [31m^[39m
+2026-12-11T14:12:11.8474839Z     [90m  6|[39m })[33m;[39m
+2026-12-11T14:12:11.8475075Z     [90m  7|[39m
+2026-12-11T14:12:11.8475187Z 
+2026-12-11T14:12:11.8475695Z [31m[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯[22m[39m
+2026-12-11T14:12:11.8475893Z 
+2026-12-11T14:12:11.8478207Z 
+2026-12-11T14:12:11.8483323Z [2m Test Files [22m [1m[31m1 failed[39m[22m[2m | [22m[1m[32m16 passed[39m[22m[90m (17)[39m
+2026-12-11T14:12:11.8484416Z [2m      Tests [22m [1m[31m1 failed[39m[22m[2m | [22m[1m[32m149 passed[39m[22m[90m (150)[39m
+2026-12-11T14:12:11.8485059Z [2m   Start at [22m 14:12:09
+2026-12-11T14:12:11.8488888Z [2m   Duration [22m 2.37s[2m (import 33%, transform 32%, worker 26%, tests 9%)[22m
+2026-12-11T14:12:11.8498203Z 
+2026-12-11T14:12:11.8510434Z 
+2026-12-11T14:12:11.8538732Z ##[error]AssertionError: expected 1 to be 2 // Object.is equality
+
+- Expected
++ Received
+
+- 2
++ 1
+
+ ❯ src/lib/sendback-probe.spec.ts:5:12
+
+
+2026-12-11T14:12:11.9583629Z ##[error]Process completed with exit code 1.
+2026-12-11T14:12:11.9688631Z Post job cleanup.
+2026-12-11T14:12:12.0412316Z [command]/usr/bin/git version
+2026-12-11T14:12:12.0451247Z git version 2.56.1
+2026-12-11T14:12:12.0484390Z Temporarily overriding HOME='/home/runner/work/_temp/5bc4c961-10bc-483d-aa01-531ffa2b2b0d' before making global git config changes
+2026-12-11T14:12:12.0485450Z Adding repository directory to the temporary git global config as a safe directory
+2026-12-11T14:12:12.0489770Z [command]/usr/bin/git config --global --add safe.directory /home/runner/work/zditm-live/zditm-live
+2026-12-11T14:12:12.0524401Z [command]/usr/bin/git config --local --name-only --get-regexp core\.sshCommand
+2026-12-11T14:12:12.0554029Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :"
+2026-12-11T14:12:12.0787329Z [command]/usr/bin/git config --local --name-only --get-regexp http\.https\:\/\/github\.com\/\.extraheader
+2026-12-11T14:12:12.0805748Z http.https://github.com/.extraheader
+2026-12-11T14:12:12.0826261Z [command]/usr/bin/git config --local --unset-all http.https://github.com/.extraheader
+2026-12-11T14:12:12.0873156Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :"
+2026-12-11T14:12:12.1095669Z [command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\.gitdir:
+2026-12-11T14:12:12.1124776Z [command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url
+2026-12-11T14:12:12.1480494Z Cleaning up orphan processes
+2026-12-11T14:12:12.1767372Z ##[warning]Node.js 20 is deprecated. The following actions target Node.js 20 but are being forced to run on Node.js 24: actions/checkout@v4, actions/setup-node@v4. For more information see: https://github.blog/changelog/2025-09-19-deprecation-of-node-20-on-github-actions-runners/

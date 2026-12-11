@@ -147,6 +147,32 @@ alerty-pl, the model for this talk, has a coach (`agent-coach.md`) and a gate (`
      the reviewer on rule text.
    - No later auto-merge: the owner decided (2026-12-11) that only the owner merges coach PRs.
 
+6. **Code collects the coach's input before the agent starts.**
+   - The first live run (48858358243, issue #29) showed that gh-aw's integrity filter, at its
+     default in a public repository, hides from the coach's GitHub tools every job log (`get_job_logs`,
+     7 of 7) and the comments bots wrote, the gate's among them. Those are the coach's main evidence.
+   - A step before the agent, `coach_input`, runs `scripts/agent-gate/coach-input.ts` with the job
+     token (`actions`, `issues` and `pull-requests` read; no secret). The coach sets no
+     `min-integrity`, so gh-aw puts no integrity proxy in front of the step, and the token reads what
+     the API gives it. The step's credentials are cleaned before the agent starts, like every step's.
+   - Code picks what is read: failed, timed-out and cancelled jobs of failed runs of `ci.yml`,
+     `issue-worker.lock.yml`, `pr-reviewer.lock.yml`, `ci-doctor.lock.yml` and `agent-pr-gate.yml`
+     in the last 7 days, newest first; and the issues and PRs labelled `agent` or `ci` active in the
+     week, with bodies, comments and reviews.
+   - Every file is bounded: an excerpt per job (up to 5 `##[error]` lines with 30 lines above each,
+     or the last 40 lines; a `Signals:` part with up to 10 lines naming why an agent run ended),
+     6000 characters a job, 150000 in all, 40 jobs; 2000 characters a comment, 100000 in all.
+     Escapes and control characters are dropped, and no log or comment text is printed to the
+     step's output, so text in a log cannot act as a workflow command.
+   - The prompt calls the files untrusted data and reads them first; with the files missing, it
+     falls back to the GitHub tools. The step never fails the run.
+   - As the PR reviewer's `review_input` (agent-runtime design 18) and alerty's reviewer, which runs
+     `gh pr diff` before its agent.
+   - Rejected: `min-integrity: none` for the coach. The reviewer needs it, because it must read one
+     agent PR's diff through its tools; the coach would read every bot text of the week with no
+     limit, and it edits the rules every agent follows. Code that reads fixed sources with caps
+     widens nothing the agent can reach on its own.
+
 ## Risks / Trade-offs
 
 - [The coach has too little history and opens nothing for weeks] → Accepted; `workflow_dispatch`
