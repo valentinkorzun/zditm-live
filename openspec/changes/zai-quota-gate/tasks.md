@@ -66,6 +66,16 @@
 - [x] 6.7 A notice time more than 5 hours after the run ended is a stale reading and gives no
       time (5-hour fallback), not a wait until the next day. Test first; `npm run verify` again
 
+## 7. Owner's recommendations (TDD)
+
+- [ ] 7.1 `resumeAt`: the reset plus 25 minutes for the notice, the 429 text and the 5-hour
+      fallback; a stale notice gives the end of the run plus 30 minutes; the reviewer hold uses the
+      same time. Tests first
+- [ ] 7.2 Marker after a quota skip: `(try N of 2; the previous run was skipped by the z.ai quota)`
+      when the newest gate reviewer run for the head was skipped; `isReviewDispatched` still
+      matches it. Tests first
+- [ ] 7.3 `npm run verify` exits 0; the lock files match `gh aw compile`
+
 ## 5. Verify
 
 - [x] 5.1 `npm run verify` exits 0; the lock files match `gh aw compile`

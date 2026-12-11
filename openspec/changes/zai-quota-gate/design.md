@@ -75,25 +75,35 @@ dispatched worker's end wakes nobody today.
        the first such time at or after the run ended, since z.ai's window is 5 hours. A time more
        than 5 hours after the end cannot be a reset: it means the reading still showed a reset
        that had already passed (alerty measured the reading lagging a reset by 11 to 23 minutes).
-       Such a notice gives no time. Moving it to the next day would make the run wait almost 24
-       hours, and re-running at once would spend the attempts in minutes, since each skip wakes the
-       gate again.
+       Such a stale notice gives no reset time; the gate waits 30 minutes from the end of the run
+       (owner's decision), as alerty waits 30 minutes past a notice. Moving the time to the next day
+       would make the run wait almost 24 hours, and re-running at once would spend the attempts in
+       minutes, since each skip wakes the gate again.
      - the z.ai 429 text in the agent job's log: `Your limit will reset at YYYY-MM-DD HH:MM:SS`.
        That time is z.ai's, UTC+8. Proof from run 48799868941: the log line stamped
        `2026-12-11T14:22:12Z` carries the request id `20261211222211…` (22:22:11, eight hours
        ahead) and says `reset at 2026-12-11 22:45:30`; the next worker run, 48806101760, passed its
        quota step at 14:47:09 UTC and its agent job ran from 14:47:46, so the window had reset by
        then. 22:45:30 UTC+8 is 14:45:30 UTC.
-     - no time in either: 5 hours after the run ended, the length of the window.
+     - no time in either, and no stale notice: 5 hours after the run ended, the length of the
+       window.
+   - **A margin of 25 minutes after every reset time** (owner's decision): the gate starts the
+     agent again at the notice's reset, the 429's reset or the 5-hour fallback, plus 25 minutes
+     (`RESET_MARGIN_MS`). alerty measured the quota reading lagging a reset by 11 to 23 minutes; a
+     re-run inside that lag meets the agent's own quota step, which skips it and spends an
+     attempt. The stale notice's 30 minutes already count from the end of the run and get no
+     margin on top.
+   - The same time, with the margin, is where the gate stops waiting to dispatch the reviewer again
+     after a quota skip (decision 5).
    - Pure functions in `scripts/agent-gate/retry.ts` (`resetFromNotice`, `resetFromLog`,
      `resumeAt`), tested on these strings.
    - `scripts/agent-gate/quota.ts` keeps `parseQuota` and `QUOTA_LIMITS` only as the reference the
      tests run the workflow step against; no gate code calls z.ai.
    - alerty: its gate reads no quota either; its retry workflow times re-runs from the reset in the
      429 text plus a minute, or the gate notice's reset plus 30 minutes, because its quota reading
-     lags a reset by 11 to 23 minutes. We take the same sources without the extra margin: a re-run
-     that starts too early meets the agent's own quota step, which skips it again with a new notice,
-     and the cap of 3 attempts bounds that.
+     lags a reset by 11 to 23 minutes. We take the same sources and one margin of 25 minutes for
+     all of them, just over alerty's measured lag; a re-run that still starts too early is skipped
+     by the agent's own quota step, and the cap of 3 attempts bounds that.
 
 5. **A reviewer run the quota skipped is not a review try, and the gate waits for its reset.**
    - The link between a gate marker and a reviewer run: the PR reviewer gets
@@ -111,12 +121,16 @@ dispatched worker's end wakes nobody today.
      below 0. Every gate marker comes with one gate dispatch for that head, and every skipped run of
      that name and actor is one of those dispatches, so the difference is the dispatches that
      reached the review. A hand dispatch is never subtracted.
-   - While the newest such skipped run's reset (decision 4) is in the future, the fact `quotaHold`
-     names it and `decide` waits where it would dispatch the reviewer. Without the wait, the woken
+   - Until the newest such skipped run's reset plus the margin (decision 4), the fact `quotaHold`
+     names that time and `decide` waits where it would dispatch the reviewer. Without the wait, the woken
      gate would dispatch again at once and the quota step would skip again, in a loop until the
      reset.
    - Runs from before the run name existed carry no PR and head; they are never subtracted, so the
      count is as today for them.
+   - When the newest gate run for the head was skipped by the quota, the next marker says so:
+     `Agent PR gate: reviewer dispatched for <head> (try N of 2; the previous run was skipped by the
+     z.ai quota)`, so two markers with the same try number read as intended (owner's decision).
+     `isReviewDispatched` matches the marker by its start, so it still counts; a test proves it.
    - alerty: its gate dispatches a new reviewer pair "every minute of a hole" and counts nothing
      against it. We differ: the hole neither spends tries nor loops.
 
@@ -167,9 +181,15 @@ dispatched worker's end wakes nobody today.
   run, each reviewer end and each worker end also wakes the gate. The owner can dispatch the gate by
   hand. Owner's decision: no watching job for now.
 - [z.ai changes its 429 text or the step's notice changes] → no reset time is read, and the gate
-  waits 5 hours. The tests pin both texts.
-- [A re-run starts before the window has really reset] → the agent's own quota step skips it with a
-  new notice and a new reset time; the 3-attempt cap bounds the tries.
+  waits 5 hours and the margin. The tests pin both texts.
+- [A re-run starts before the window has really reset] → the 25-minute margin covers alerty's
+  measured lag; past it, the agent's own quota step skips the run with a new notice and a new reset
+  time, and the 3-attempt cap bounds the tries.
+- [Review tries over-counted] → a skipped reviewer run is not subtracted when the owner re-ran it
+  by hand (the actor is then the owner) or when it is no longer among the 20 newest reviewer runs
+  the gate reads. The gate then counts more tries than reached a review, never fewer: it can ask
+  the owner sooner, but never dispatches more than 2 real reviews. Accepted as safe (owner's
+  decision).
 - [A re-run runs an old workflow] → see decision 6; the owner starts a new run when a fix must reach
   the issue.
 - [A re-run repeats an output] → a run named in an agent PR's footer is never re-run; a 429 run
