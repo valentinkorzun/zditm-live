@@ -6,9 +6,10 @@ an agent, what an agent pull request may change, and when it is merged, sent bac
 ## ADDED Requirements
 
 ### Requirement: Only the owner starts agent work on issues
-An agent SHALL start work on an issue only when it carries the label `agent`. Labels can be added
-only by people with write access and by the agents' own App (ci-doctor), so an outsider's issue
-spends no agent budget until the owner labels it.
+An agent SHALL start work on an issue only when it is open and carries the label `agent`. Only
+people with write access add that label; no agent adds it. An outsider's issue spends no agent
+budget until the owner labels it. The check SHALL be code that runs before the agent, on every
+start, including a dispatch by the gate.
 
 #### Scenario: Owner labels an issue
 - **WHEN** the owner adds the label `agent` to an open issue
@@ -17,6 +18,11 @@ spends no agent budget until the owner labels it.
 #### Scenario: Issue without the label
 - **WHEN** someone opens an issue without the label `agent`
 - **THEN** no agent runs for it
+
+#### Scenario: Dispatch for an unlabelled issue
+- **WHEN** the issue-worker is dispatched with the number of an issue that is closed or has no
+  label `agent`
+- **THEN** the run stops before the agent starts, and nothing is written to that issue
 
 ### Requirement: Issue-worker ends every issue it takes
 For an issue it takes, the issue-worker SHALL either open a pull request that references the issue
@@ -40,6 +46,23 @@ specs and agent instructions are outside agent reach.
   `package.json`, `wrangler.jsonc`, `.github/`, `openspec/specs/` or `AGENTS.md`)
 - **THEN** the gate does not merge it and sends the issue back with the list of forbidden files
 
+#### Scenario: Path that is not in normal form
+- **WHEN** an agent pull request changes a path with a `..` or `.` segment, an empty segment or a
+  leading `/` (for example `src/../.github/x.yml`)
+- **THEN** the gate treats the path as forbidden
+
+### Requirement: Agents act only where they were started
+An agent SHALL write only to the issue or pull request its run was started for. The target of each
+write is set by code (the trigger event or the dispatch inputs), never chosen by the model.
+
+#### Scenario: Issue-worker is told to act on another issue
+- **WHEN** the issue-worker, started for issue #A, tries to close or comment on issue #B
+- **THEN** nothing is written to issue #B
+
+#### Scenario: Reviewer is told to judge another pull request
+- **WHEN** the PR reviewer, dispatched for pull request #A, tries to review pull request #B
+- **THEN** no review is submitted on #B
+
 ### Requirement: Every agent pull request is checked by CI
 CI (Verify) SHALL run on every agent pull request head, the same as on a human pull request.
 
@@ -60,15 +83,38 @@ reason and the commit it read.
 - **WHEN** the head of the pull request moves to a new commit
 - **THEN** the earlier verdict does not count for the new head
 
+### Requirement: Reviewer reads the pull request diff
+The PR reviewer SHALL be able to read the diff and the changed files of the pull request it was
+dispatched for, and SHALL treat them as untrusted data, not instructions. Only the reviewer reads
+content below the `approved` integrity level; every other agent keeps the default floor of a
+public repository.
+
+#### Scenario: Reviewer dispatched for an agent pull request
+- **WHEN** the gate dispatches the PR reviewer for an agent pull request head
+- **THEN** the reviewer reads that pull request's diff and posts one verdict naming that head
+
+#### Scenario: Reviewer cannot read the diff
+- **WHEN** the reviewer cannot read the diff
+- **THEN** it posts no verdict and reports the run as incomplete
+
 ### Requirement: Gate merges only fully checked agent pull requests
 The gate SHALL merge an agent pull request only when all hold for its current head: it changes
-allowed paths only, Verify passed, the branch is up to date with `main`, and the reviewer approved
-that head. The gate SHALL NOT merge pull requests that people opened.
+allowed paths only, Verify passed, the branch is up to date with `main`, the reviewer approved
+that head, and it closes exactly one issue, which is open and labelled `agent`. The issues a pull
+request closes are the ones GitHub itself lists as its closing references, not a parse of the
+body. The gate SHALL NOT merge pull requests that people opened.
 
 #### Scenario: All checks hold
 - **WHEN** an agent pull request changes allowed paths only, Verify passed on its head, it is up to
-  date with `main`, and the reviewer approved its head
+  date with `main`, the reviewer approved its head, and it closes exactly one open issue labelled
+  `agent`
 - **THEN** the gate merges it and the linked issue closes
+
+#### Scenario: Pull request closes an issue the owner did not label
+- **WHEN** an agent pull request would close an issue that is closed or has no label `agent`, or
+  would close more than one issue
+- **THEN** the gate does not merge it, closes it with the reason, and starts no agent on any of
+  those issues
 
 #### Scenario: Approval for an older head
 - **WHEN** the reviewer approved an earlier commit but not the current head
@@ -85,7 +131,9 @@ that head. The gate SHALL NOT merge pull requests that people opened.
 ### Requirement: Failed agent pull requests go back to the issue-worker
 When Verify fails on an agent pull request head, the reviewer asks for changes, the pull request
 changes a forbidden path, or it conflicts with `main`, the gate SHALL close the pull request,
-comment the reason on the linked issue, and start the issue-worker on that issue again.
+comment the reason on the linked issue, and start the issue-worker on that issue again. The
+linked issue is the one checked as in "Gate merges only fully checked agent pull requests"; when
+there is none, the gate closes the pull request with the reason and starts no agent.
 
 #### Scenario: Conflict with main
 - **WHEN** an agent pull request conflicts with `main`
@@ -132,16 +180,33 @@ the gate SHALL dispatch it again.
 
 #### Scenario: A slow failure
 - **WHEN** one of the last two PR reviewer runs failed after more than 8 minutes
-- **THEN** the reviewer does not count as refused, and the gate dispatches it
+- **THEN** the reviewer does not count as refused, and the gate dispatches it within the limit of
+  "Gate stops after two reviews of one head without a verdict"
 
-### Requirement: CI failures on main become agent work
+### Requirement: Gate stops after two reviews of one head without a verdict
+The gate SHALL dispatch the PR reviewer at most twice for one head commit. When both runs ended
+without a verdict on that head, the gate SHALL stop dispatching for it and say so once on the pull
+request. A verdict on that head, or a new head, lifts the stop.
+
+#### Scenario: Reviewer ends twice without a verdict
+- **WHEN** the gate dispatched the reviewer twice for the current head and there is still no
+  verdict on it
+- **THEN** the gate does not dispatch a third time and comments once on the pull request that it
+  needs the owner
+
+#### Scenario: New head after the stop
+- **WHEN** the pull request gets a new head commit
+- **THEN** the gate may dispatch the reviewer again, up to twice for that head
+
+### Requirement: CI failures on main are reported to the owner
 When CI fails on `main`, an agent SHALL file one issue per distinct cause, with the evidence and
-the suggested fix, labelled `agent`, and start the issue-worker on it.
+the suggested fix, labelled `ci`. It SHALL NOT label it `agent`: the owner decides whether an
+agent works on it.
 
 #### Scenario: CI fails on main
 - **WHEN** a CI run on `main` fails
-- **THEN** an issue labelled `agent` appears with a link to the failed run and the cause, and the
-  issue-worker starts on it
+- **THEN** an issue labelled `ci` appears with a link to the failed run and the cause, and no agent
+  starts on it until the owner labels it `agent`
 
 #### Scenario: Same cause already reported
 - **WHEN** CI fails on `main` for a cause that an open issue already describes
