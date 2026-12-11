@@ -455,8 +455,8 @@ describe("gatherFacts: the gate's review tries on the current head", () => {
 });
 
 describe('gatherFacts: a reviewer run the quota skipped is not a try (zai-quota-gate 5)', () => {
-	const AT_1430 = new Date('2026-12-11T14:30:00Z');
-	const AT_1446 = new Date('2026-12-11T14:46:00Z');
+	const AT_1505 = new Date('2026-12-11T15:05:00Z'); // after the reset, inside the 25-minute margin
+	const AT_1511 = new Date('2026-12-11T15:11:00Z'); // after the reset and the margin
 	const notice = {
 		title: 'z.ai quota',
 		message: '5-hour quota 93% used, this agent stops at 90%; resets at 14:45 UTC; run skipped'
@@ -477,43 +477,43 @@ describe('gatherFacts: a reviewer run the quota skipped is not a try (zai-quota-
 		expect(reviewerRunName(5, HEAD)).toBe('PR reviewer #5 bbb2222');
 	});
 
-	test('before the reset: no try counted, and the gate holds with the reset time', () => {
+	test('inside the margin after the reset: no try counted, and the gate holds until then', () => {
 		const r = raw({ comments, reviews: [], reviewerRuns: [gateRun()], quotaSkips: [skipped()] });
-		const { facts } = factsOf(r, AT_1430);
+		const { facts } = factsOf(r, AT_1505);
 		expect(facts.reviewTries).toBe(0);
 		expect(facts.quotaHold).toBe(
-			'The z.ai quota skipped the PR reviewer for bbb2222 (run 7); it resets at 14:45 UTC.'
+			'The z.ai quota skipped the PR reviewer for bbb2222 (run 7); the gate dispatches again after 15:10 UTC.'
 		);
 		expect(decide(facts)).toEqual({ kind: 'wait', reason: facts.quotaHold });
 	});
 
-	test('after the reset: no try counted and no hold, so the gate dispatches try 1', () => {
+	test('after the reset and the margin: no try counted and no hold, so the gate dispatches try 1', () => {
 		const r = raw({ comments, reviews: [], reviewerRuns: [gateRun()], quotaSkips: [skipped()] });
-		const { facts } = factsOf(r, AT_1446);
+		const { facts } = factsOf(r, AT_1511);
 		expect([facts.reviewTries, facts.quotaHold]).toEqual([0, '']);
 		expect(decide(facts).kind).toBe('dispatch-review');
 	});
 
-	test('a skip without a reset time holds for 5 hours after the run ended', () => {
+	test('a skip without a reset time holds for 5 hours and the margin after the run ended', () => {
 		const r = raw({
 			comments,
 			reviews: [],
 			reviewerRuns: [gateRun()],
 			quotaSkips: [skipped(7, [])]
 		});
-		expect(factsOf(r, new Date('2026-12-11T19:19:00Z')).facts.quotaHold).toContain('19:20 UTC');
-		expect(factsOf(r, new Date('2026-12-11T19:21:00Z')).facts.quotaHold).toBe('');
+		expect(factsOf(r, new Date('2026-12-11T19:44:00Z')).facts.quotaHold).toContain('19:45 UTC');
+		expect(factsOf(r, new Date('2026-12-11T19:46:00Z')).facts.quotaHold).toBe('');
 	});
 
 	test('a run the reviewer really ran counts as a try', () => {
 		const r = raw({ comments, reviews: [], reviewerRuns: [gateRun()], quotaSkips: [] });
-		expect(factsOf(r, AT_1446).facts.reviewTries).toBe(1);
+		expect(factsOf(r, AT_1511).facts.reviewTries).toBe(1);
 	});
 
 	test('a skipped run the owner started by hand does not change the count', () => {
 		const run = gateRun({ triggering_actor: { login: 'the-owner' } });
 		const r = raw({ comments, reviews: [], reviewerRuns: [run], quotaSkips: [skipped()] });
-		const { facts } = factsOf(r, AT_1430);
+		const { facts } = factsOf(r, AT_1505);
 		expect([facts.reviewTries, facts.quotaHold]).toEqual([1, '']);
 	});
 
@@ -528,13 +528,13 @@ describe('gatherFacts: a reviewer run the quota skipped is not a try (zai-quota-
 			reviewerRuns: runs,
 			quotaSkips: [skipped(7), skipped(8)]
 		});
-		expect(factsOf(r, AT_1430).facts.reviewTries).toBe(1);
+		expect(factsOf(r, AT_1505).facts.reviewTries).toBe(1);
 	});
 
 	test('a run still going is not subtracted', () => {
 		const run = gateRun({ status: 'in_progress', conclusion: null });
 		const r = raw({ comments, reviews: [], reviewerRuns: [run], quotaSkips: [skipped()] });
-		expect(factsOf(r, AT_1430).facts.reviewTries).toBe(1);
+		expect(factsOf(r, AT_1505).facts.reviewTries).toBe(1);
 	});
 
 	test('more skips than markers: the count stops at 0', () => {
@@ -545,6 +545,6 @@ describe('gatherFacts: a reviewer run the quota skipped is not a try (zai-quota-
 			reviewerRuns: runs,
 			quotaSkips: [skipped(7), skipped(8)]
 		});
-		expect(factsOf(r, AT_1446).facts.reviewTries).toBe(0);
+		expect(factsOf(r, AT_1511).facts.reviewTries).toBe(0);
 	});
 });

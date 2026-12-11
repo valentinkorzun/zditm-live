@@ -68,7 +68,7 @@
 
 ## 7. Owner's recommendations (TDD)
 
-- [ ] 7.1 `resumeAt`: the reset plus 25 minutes for the notice, the 429 text and the 5-hour
+- [x] 7.1 `resumeAt`: the reset plus 25 minutes for the notice, the 429 text and the 5-hour
       fallback; a stale notice gives the end of the run plus 30 minutes; the reviewer hold uses the
       same time. Tests first
 - [ ] 7.2 Marker after a quota skip: `(try N of 2; the previous run was skipped by the z.ai quota)`

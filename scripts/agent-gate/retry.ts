@@ -8,11 +8,18 @@ export const MAX_RUN_ATTEMPTS = 3;
 /** z.ai's 5-hour window: the wait when a stopped run names no reset time. */
 export const QUOTA_WINDOW_MS = 5 * 60 * 60 * 1000;
 
+/** Added to every reset time: alerty measured the quota reading lagging a reset by 11–23 min. */
+export const RESET_MARGIN_MS = 25 * 60 * 1000;
+
+/** The wait after a run whose notice named a reset that had already passed (a stale reading). */
+export const STALE_NOTICE_WAIT_MS = 30 * 60 * 1000;
+
 /**
- * The reset in the quota step's notice (`… resets at HH:MM UTC; run skipped`): the first such time
- * at or after the run ended, since the window is 5 hours. Null without that notice.
+ * The quota step's notice (`… resets at HH:MM UTC; run skipped`): the first such time at or after
+ * the run ended; `stale` when that is more than the 5-hour window after the end (the reading still
+ * showed a reset that had passed); null without the notice.
  */
-export function resetFromNotice(notices: readonly Notice[], endedAt: Date): Date | null {
+function noticeReset(notices: readonly Notice[], endedAt: Date): Date | 'stale' | null {
 	for (const n of notices) {
 		if (n.title !== 'z.ai quota') continue;
 		const m = /resets at (\d{2}):(\d{2}) UTC; run skipped$/.exec(n.message);
@@ -20,11 +27,15 @@ export function resetFromNotice(notices: readonly Notice[], endedAt: Date): Date
 		const at = new Date(endedAt);
 		at.setUTCHours(Number(m[1]), Number(m[2]), 0, 0);
 		if (at.getTime() < endedAt.getTime() - 60_000) at.setUTCDate(at.getUTCDate() + 1);
-		// A real reset lies within the window after the run; a time outside it is a stale reading
-		// (the quota reading lags a reset, as alerty measured), so it gives no time.
-		return at.getTime() - endedAt.getTime() <= QUOTA_WINDOW_MS ? at : null;
+		return at.getTime() - endedAt.getTime() <= QUOTA_WINDOW_MS ? at : 'stale';
 	}
 	return null;
+}
+
+/** The reset the quota step's notice names, or null without a notice or for a stale one. */
+export function resetFromNotice(notices: readonly Notice[], endedAt: Date): Date | null {
+	const reset = noticeReset(notices, endedAt);
+	return reset instanceof Date ? reset : null;
 }
 
 /**
@@ -36,13 +47,20 @@ export function resetFromLog(log: string): Date | null {
 	return m ? new Date(`${m[1]}T${m[2]}+08:00`) : null;
 }
 
-/** When a run the quota stopped may run again: the notice, else the log, else 5 hours later. */
+/**
+ * When the gate may act on a run the quota stopped (design decision 4): the notice's reset, else
+ * the 429's reset, else 5 hours after the run, each plus RESET_MARGIN_MS; but after a stale notice
+ * with no 429 time, STALE_NOTICE_WAIT_MS after the run.
+ */
 export function resumeAt(run: { notices: readonly Notice[]; log: string; endedAt: Date }): Date {
-	return (
-		resetFromNotice(run.notices, run.endedAt) ??
+	const end = run.endedAt.getTime();
+	const notice = noticeReset(run.notices, run.endedAt);
+	const reset =
+		(notice instanceof Date ? notice : null) ??
 		resetFromLog(run.log) ??
-		new Date(run.endedAt.getTime() + QUOTA_WINDOW_MS)
-	);
+		(notice === 'stale' ? null : new Date(end + QUOTA_WINDOW_MS));
+	if (reset === null) return new Date(end + STALE_NOTICE_WAIT_MS);
+	return new Date(reset.getTime() + RESET_MARGIN_MS);
 }
 
 /** An issue as `GET issues?state=open&labels=agent` lists it; pull requests carry `pull_request`. */
@@ -127,7 +145,7 @@ export function pickRerun(input: {
 		return {
 			issue: c.issue,
 			runId: c.run.id,
-			reason: `${c.run.display_title} (run ${c.run.id}, attempt ${c.run.run_attempt}) stopped on the z.ai quota (${c.outcome}); its reset was ${reset} UTC.`
+			reason: `${c.run.display_title} (run ${c.run.id}, attempt ${c.run.run_attempt}) stopped on the z.ai quota (${c.outcome}); it could run again from ${reset} UTC (reset plus margin).`
 		};
 	}
 	return null;

@@ -111,7 +111,8 @@ export function gateReviewerRuns(
  * Review tries (design decision 14, zai-quota-gate 5): the gate's markers for the head, minus its
  * runs for that head that the quota skipped, never below 0. Each marker comes with one gate
  * dispatch, and each such skipped run is one of them, so the difference is the dispatches that
- * reached a review. `hold` names the newest skip's reset while it is still ahead.
+ * reached a review. `hold` names when the gate may dispatch again (the newest skip's reset plus
+ * the margin, retry.ts `resumeAt`) while that is still ahead.
  */
 function reviewTriesOf(raw: Raw, markers: number, now: Date): { tries: number; hold: string } {
 	const head = raw.pr.head.sha;
@@ -133,7 +134,7 @@ function reviewTriesOf(raw: Raw, markers: number, now: Date): { tries: number; h
 	const hhmm = at.toISOString().slice(11, 16);
 	return {
 		tries,
-		hold: `The z.ai quota skipped the PR reviewer for ${head} (run ${newest.run.id}); it resets at ${hhmm} UTC.`
+		hold: `The z.ai quota skipped the PR reviewer for ${head} (run ${newest.run.id}); the gate dispatches again after ${hhmm} UTC.`
 	};
 }
 

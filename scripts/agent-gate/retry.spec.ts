@@ -43,11 +43,11 @@ describe('reset times from the stopped run itself (design decision 4)', () => {
 		);
 	});
 
-	test('a stale notice (its time already passed, the reading lags a reset) gives no time', () => {
+	test('a stale notice (its time already passed, the reading lags a reset): 30 minutes after the run', () => {
 		expect(resetFromNotice([notice('14:45')], new Date('2026-12-11T14:50:00Z'))).toBeNull();
 		expect(
 			resumeAt({ notices: [notice('14:45')], log: '', endedAt: new Date('2026-12-11T14:50:00Z') })
-		).toEqual(new Date('2026-12-11T19:50:00Z'));
+		).toEqual(new Date('2026-12-11T15:20:00Z'));
 	});
 
 	test('no quota notice gives no time', () => {
@@ -55,14 +55,22 @@ describe('reset times from the stopped run itself (design decision 4)', () => {
 		expect(resetFromNotice([other], new Date('2026-12-11T14:12:30Z'))).toBeNull();
 	});
 
-	test('resumeAt: the notice first, then the log, else 5 hours after the run ended', () => {
+	test('resumeAt: the notice, else the log, else 5 hours after the run; each plus 25 minutes', () => {
 		const endedAt = new Date('2026-12-11T14:25:23Z');
 		const log = readFileSync(new URL('fixtures/worker-logs/zai-429.log', import.meta.url), 'utf8');
 		expect(resumeAt({ notices: [notice('14:50')], log, endedAt })).toEqual(
-			new Date('2026-12-11T14:50:00Z')
+			new Date('2026-12-11T15:15:00Z')
 		);
-		expect(resumeAt({ notices: [], log, endedAt })).toEqual(new Date('2026-12-11T14:45:30Z'));
-		expect(resumeAt({ notices: [], log: '', endedAt })).toEqual(new Date('2026-12-11T19:25:23Z'));
+		expect(resumeAt({ notices: [], log, endedAt })).toEqual(new Date('2026-12-11T15:10:30Z'));
+		expect(resumeAt({ notices: [], log: '', endedAt })).toEqual(new Date('2026-12-11T19:50:23Z'));
+	});
+
+	test('a stale notice gives way to a 429 time in the log', () => {
+		const endedAt = new Date('2026-12-11T14:50:00Z');
+		const log = readFileSync(new URL('fixtures/worker-logs/zai-429.log', import.meta.url), 'utf8');
+		expect(resumeAt({ notices: [notice('14:45')], log, endedAt })).toEqual(
+			new Date('2026-12-11T15:10:30Z')
+		);
 	});
 });
 
@@ -160,7 +168,7 @@ describe('pickRerun: one run per pass, only after the run reset time', () => {
 			issue: 14,
 			runId: 2,
 			reason:
-				'Issue worker #14 (run 2, attempt 1) stopped on the z.ai quota (zai-429); its reset was 2026-12-11 14:45 UTC.'
+				'Issue worker #14 (run 2, attempt 1) stopped on the z.ai quota (zai-429); it could run again from 2026-12-11 14:45 UTC (reset plus margin).'
 		});
 	});
 
