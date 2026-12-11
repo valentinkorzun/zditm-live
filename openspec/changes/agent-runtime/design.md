@@ -53,8 +53,17 @@ agents for human PRs.
 3. **Verdict is a real review on the head commit.** The pr-reviewer uses the default
    `GITHUB_TOKEN` and submits through `submit-pull-request-review`: `APPROVE` for approve,
    `REQUEST_CHANGES` for changes, and `REQUEST_CHANGES` whose body starts `Reject:` for reject. The
-   gate counts only reviews by `github-actions[bot]` whose `commit_id` equals the current head, so
-   a verdict on an old head never counts. The required approval count in branch protection stays
+   gate counts a review by `github-actions[bot]` as the verdict on the current head only when its
+   `commit_id` equals the head **and** it was submitted after the gate's own marker "reviewer
+   dispatched for <head>" (decision 14). `commit_id` alone is not a record of what the reviewer
+   read: on 2026-12-11 the reviewer approved `6c1ff62`, the gate's `update-branch` made `be1fc61`,
+   and GitHub then reported the same review with `commit_id = be1fc61`; the gate merged PR #7
+   without a new review. (The PR's own diff was byte-identical, so no unreviewed agent code
+   shipped.) Whether GitHub also moves `commit_id` on other pushes is not known, so the gate does
+   not rely on it. The marker is a fact the gate wrote when it asked for that exact head, and a
+   review submitted before it cannot be about that head. alerty-pl was not exposed: its gate also
+   requires the line `Head: <sha>` in the review body, written at review time. The rule covers
+   every verdict (approve, changes, reject). The required approval count in branch protection stays
    0: a required approval would block the owner's own PRs, which nobody can approve. The gate
    enforces approval for agent PRs.
 
@@ -180,8 +189,8 @@ agents for human PRs.
     reviewer it comments on the PR `Agent PR gate: reviewer dispatched for <sha> (try N of 2)`.
     `facts.ts` counts the gate's own such comments for the current head; with two and no verdict,
     `decide` returns `wait` with the reason, and `plan` comments once that the PR needs the owner.
-    The owner can close the PR, or dispatch the reviewer by hand; a verdict on the head or a new
-    head lifts the stop. The marker is a fact the gate wrote, not a guess about the cause. Its
+    The owner can close the PR or merge it by hand; a new head lifts the stop. A reviewer run the
+    owner dispatches by hand leaves no marker, so its verdict does not count (decision 3). The marker is a fact the gate wrote, not a guess about the cause. Its
     author is `github-actions[bot]`, which other workflows can also write as; a forged marker can
     only lower the count left, so it stops the gate sooner (fail closed) and never keeps it going.
     The comments also show the owner in the PR what the gate did.
