@@ -2,11 +2,12 @@
 description: |
   Takes an issue labelled `agent` and ends it: a fix PR with `Closes #N`, which the Agent PR gate
   merges after Verify and the PR reviewer, or closing the issue with the reason. Started by the
-  label (the owner, or ci-doctor through the agents App) and by the gate when it hands an issue
-  back (workflow_dispatch with the issue number).
+  owner's label and by the gate when it hands an issue back (workflow_dispatch with the issue
+  number). Either way a check before the agent stops the run unless the issue is open and
+  labelled `agent`.
 on:
-  # the gate dispatches with GITHUB_TOKEN; ci-doctor labels its issues as the agents App
-  bots: ['github-actions[bot]', 'zditm-live-agents[bot]']
+  # the gate dispatches with GITHUB_TOKEN; only people with write access add the label `agent`
+  bots: ['github-actions[bot]']
   issues:
     types: [labeled]
     names: [agent]
@@ -15,6 +16,40 @@ on:
       issue:
         description: 'Number of the issue to work'
         required: true
+  # the label check below reads the issue with GITHUB_TOKEN
+  permissions:
+    issues: read
+  # Code, before the agent (design 7): the issue must be open and labelled `agent`, on the label
+  # event and on a dispatch alike, so a dispatched number is never trusted on its own. exit 1 skips
+  # the run; the job stays green and the top-level `if:` reads the outcome.
+  steps:
+    - name: The issue is open and labelled agent
+      id: issue_check
+      continue-on-error: true
+      env:
+        ISSUE: ${{ github.event.issue.number || github.event.inputs.issue }}
+        REPO: ${{ github.repository }}
+        GH_TOKEN: ${{ github.token }}
+      run: |
+        set -u
+        case "$ISSUE" in ''|*[!0-9]*) echo "::notice title=Issue check::'$ISSUE' is not an issue number; run skipped"; exit 1;; esac
+        curl -sSf -m 20 -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" \
+          "https://api.github.com/repos/$REPO/issues/$ISSUE" -o /tmp/issue.json \
+          || { echo "::notice title=Issue check::issue #$ISSUE not read; run skipped"; exit 1; }
+        verdict=$(python3 -I -c '
+        import json, sys
+        i = json.load(open(sys.argv[1]))
+        if i.get("pull_request"): print("is a pull request")
+        elif i.get("state") != "open": print("is closed")
+        elif "agent" not in [l["name"] for l in i.get("labels", [])]: print("has no label agent")
+        else: print("ok")
+        ' /tmp/issue.json)
+        if [ "$verdict" != ok ]; then
+          echo "::notice title=Issue check::issue #$ISSUE $verdict; run skipped"
+          exit 1
+        fi
+        echo "issue #$ISSUE is open and labelled agent"
+if: ${{ needs.pre_activation.outputs.issue_check_result == 'success' }}
 permissions:
   contents: read
   issues: read
@@ -85,11 +120,12 @@ safe-outputs:
     protected-files:
       policy: blocked
       exclude: [README.md]
+  # Targets are set by code (design 13): the issue this run was started for, never one the model picks.
   close-issue:
-    target: '*'
+    target: ${{ github.event.issue.number || github.event.inputs.issue }}
     max: 1
   add-comment:
-    target: '*'
+    target: ${{ github.event.issue.number || github.event.inputs.issue }}
     max: 2
   noop:
     report-as-issue: false
