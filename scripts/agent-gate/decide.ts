@@ -1,3 +1,4 @@
+import { MAX_REVIEW_TRIES } from './markers.ts';
 import { forbiddenFiles } from './paths.ts';
 import type { Verdict } from './verdict.ts';
 
@@ -23,10 +24,16 @@ export type PrFacts = {
 	reviewerRetryAt: string;
 	/** Closed unmerged agent PRs of the linked issue, not counting this one. */
 	closedAttempts: number;
+	/** Why the PR has no checked linked issue (design decision 5); '' when it has one. */
+	issueProblem: string;
+	/** The gate's reviewer dispatches for the current head, from its own PR comments (design 14). */
+	reviewTries: number;
+	/** The gate already told the owner that this head got no verdict. */
+	ownerNotified: boolean;
 };
 
 export type Action =
-	| { kind: 'wait'; reason: string }
+	| { kind: 'wait'; reason: string; needsOwner?: true }
 	| { kind: 'dispatch-review' }
 	| { kind: 'update-branch' }
 	| { kind: 'merge' }
@@ -50,6 +57,8 @@ function sendBack(f: PrFacts, reason: string): Action {
  * "Failed agent pull requests go back…", "Agents give up…").
  */
 export function decide(f: PrFacts): Action {
+	// No checked linked issue: close the PR and start no agent (plan dispatches nobody without one).
+	if (f.issueProblem) return { kind: 'send-back', reason: f.issueProblem };
 	const forbidden = forbiddenFiles(f.files);
 	if (forbidden.length > 0) {
 		return sendBack(f, `It changes files agents may not change: ${forbidden.join(', ')}`);
@@ -66,6 +75,13 @@ export function decide(f: PrFacts): Action {
 	if (f.behindMain) return { kind: 'update-branch' };
 	if (f.verdict === 'none') {
 		if (f.reviewInProgress) return { kind: 'wait', reason: 'The PR reviewer is running.' };
+		if (f.reviewTries >= MAX_REVIEW_TRIES) {
+			return {
+				kind: 'wait',
+				reason: `The PR reviewer gave no verdict on this head in ${MAX_REVIEW_TRIES} tries; the owner decides.`,
+				needsOwner: true
+			};
+		}
 		if (f.reviewerRefused) {
 			return {
 				kind: 'wait',

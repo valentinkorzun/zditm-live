@@ -12,7 +12,16 @@ export const ALLOWED_PATHS = [
 	'README.md'
 ] as const;
 
+/**
+ * A repo-relative path in normal form: no leading `/`, no empty, `.` or `..` segment. Git refuses
+ * such paths today; the gate does not rely on that (design decision 6).
+ */
+function isNormal(file: string): boolean {
+	return file.split('/').every((segment) => segment !== '' && segment !== '.' && segment !== '..');
+}
+
 function isAllowed(file: string): boolean {
+	if (!isNormal(file)) return false;
 	return ALLOWED_PATHS.some((pattern) =>
 		pattern.endsWith('/**') ? file.startsWith(pattern.slice(0, -2)) : file === pattern
 	);

@@ -43,4 +43,20 @@ describe('forbiddenFiles', () => {
 			'AGENTS.md'
 		]);
 	});
+
+	describe('path that is not in normal form', () => {
+		test.each([
+			'src/../.github/workflows/x.yml',
+			'src/..',
+			'messages/../package.json',
+			'src/./a.ts',
+			'./src/a.ts',
+			'src//a.ts',
+			'src/a.ts/',
+			'/src/a.ts',
+			'/README.md'
+		])('forbids %s', (file) => {
+			expect(forbiddenFiles([file])).toEqual([file]);
+		});
+	});
 });

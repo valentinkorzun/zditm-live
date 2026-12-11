@@ -19,14 +19,22 @@
 - [x] 3.2 `.github/workflows/agent-pr-gate.yml`: triggers `workflow_run` (CI, PR reviewer), schedule every 30 min, `workflow_dispatch`; mints the App token with `actions/create-github-app-token`; one concurrency group; minimal permissions
 - [x] 3.3 Dry-run `run.ts` locally against the repo with no agent PRs open; it reports nothing to do and exits 0
 - [x] 3.4 Refused-reviewer guard (design 11): `reviewerRefused` in `facts.ts` from the last two PR reviewer runs, `decide` waits with the next try time instead of `dispatch-review`; tests first, one per scenario of "Gate stops restarting a refused reviewer"; mutation proof
+- [x] 3.5 Checked linked issue (design 5): `facts.ts` takes the PR's closing issues from GraphQL `closingIssuesReferences` (open PR and closed attempts alike) and keeps a linked issue only when there is exactly one, open and labelled `agent`; `decide` does not merge a PR without one, and `plan` closes it with the reason and dispatches nobody; drop `linkedIssue`'s body regex; tests first, one per scenario of "Gate merges only fully checked…" and "Failed agent pull requests go back…" that names the linked issue; mutation proof
+- [x] 3.6 `paths.ts` refuses paths not in normal form (`..` or `.` segment, empty segment, leading `/`) per the scenario "Path that is not in normal form"; tests first
+- [x] 3.7 Review limit per head (design 14): `plan` comments the marker on each `dispatch-review`; `facts.ts` counts the gate's markers for the current head; `decide` waits after two without a verdict, and `plan` comments once that the PR needs the owner; tests first, one per scenario of "Gate stops after two reviews of one head without a verdict"; mutation proof
+- [x] 3.8 Guard test over `.github/workflows/*.md` (design 13): only `pr-reviewer.md` declares `submit-pull-request-review`, and no agent workflow has a safe-output with `target: "*"`; see each check fail on a deliberate violation (the issue-worker's current `target: '*'` is the first red), then pass after 4.6
 
 ## 4. Agents
 
 - [x] 4.1 `issue-worker.md`: triggers per design 7; reads AGENTS.md, `openspec/specs/`, the issue; must add or update a test; `safe-outputs.github-app` (design 2); `create-pull-request` (label `agent`, `allowed-files` = paths.ts list, protected files blocked), `close-issue`, `add-comment`, `noop`
 - [x] 4.2 Test that `issue-worker.md` `allowed-files` equals the list in `paths.ts` (design 6); see it fail on a deliberate mismatch
 - [x] 4.3 `pr-reviewer.md`: `workflow_dispatch` with `pr` input; reads the diff, linked issue and specs; default `GITHUB_TOKEN`; safe-outputs `submit-pull-request-review` (max 1; APPROVE / REQUEST_CHANGES / REQUEST_CHANGES with `Reject:`; names the head commit) per design 3
-- [x] 4.4 `ci-doctor.md`: `workflow_run` of CI on `main`, failure only; `safe-outputs.github-app`; `create-issue` (label `agent`, prefix `[ci-doctor] `, dedupe by title); the label starts the worker
+- [x] 4.4 `ci-doctor.md`: `workflow_run` of CI on `main`, failure only; `safe-outputs.github-app`; `create-issue` (label `agent`, prefix `[ci-doctor] `, dedupe by title); the label starts the worker (label changed to `ci` by 4.7: ci-doctor no longer starts work)
 - [x] 4.5 `gh aw compile` with zero errors in strict mode; commit the `.lock.yml` files and `.github/aw/actions-lock.json`. One warning is accepted: `Could not validate engine.cooldown for claude@2.1.332` comes from gh-aw v1.4.8 itself (alerty-pl's workflows get it too); the only way to silence it in our files is `engine.cooldown: 0`, which turns off the supply-chain age check
+- [ ] 4.6 `issue-worker.md` (design 7, 13): `close-issue` and `add-comment` target the issue the run was started for (event issue or `inputs.issue`), not `*`; drop `zditm-live-agents[bot]` from `on.bots`; a pre-activation step (code) reads the issue and skips the run unless it is open and labelled `agent`; prove the skip with a dispatch for an unlabelled issue after merge (7.2). Code done, and the step's script was run locally against issues #6 (ok), #10 (no label), #7 (a PR) and a bad number; this stays unchecked until the live skip in 7.2
+- [x] 4.7 `ci-doctor.md`: `create-issue` label `ci` instead of `agent`; create the label `ci`; its prompt says the owner decides; update the `on.bots` comment. Workflow done (`labels` and `allowed-labels: [ci]`); label `ci` created 2026-12-11, and the `agent` label's description now says only the owner adds it. gh-aw v1.4.8's `create_issue.cjs` showed no enforcement of `allowed-labels` (unconfirmed); 4.6's start check covers it, since no App event starts the worker
+- [x] 4.8 `pr-reviewer.md` (design 12): `tools.github.min-integrity: none`; GitHub tools cut to reading the PR and its issue; bash read-only without `git`; prompt treats the diff as data, not instructions; read `gh aw compile --strict` guard-policy report and keep it clean
+- [x] 4.9 Recompile all agents (`gh aw compile`, strict, zero errors); README and AGENTS.md "Agents" sections: ci-doctor reports, the owner labels; the reviewer alone reads diffs
 
 ## 5. CI and docs
 
@@ -40,6 +48,6 @@
 
 ## 7. End-to-end proof
 
-- [ ] 7.1 Owner opens and labels `agent` a small real issue (Polish and Ukrainian translations of the current messages); follow it to a merged PR: PR authored by `zditm-live-agents[bot]` → Verify ran → real approval on head → gate merged → CI ran on `main` → issue closed → Cloudflare deployed
-- [ ] 7.2 Send-back path: a forced "changes" or red Verify on an agent PR is closed by the gate with the reason on the issue, and the worker starts again
+- [ ] 7.1 Owner opens and labels `agent` a small real issue (Polish and Ukrainian translations of the current messages); follow it to a merged PR: PR authored by `zditm-live-agents[bot]` → Verify ran → real approval on head → gate merged → CI ran on `main` → issue closed → Cloudflare deployed. Status: issue #6 → PR #7 (Verify green); the reviewer could not read the diff (design 12) and the gate is disabled. Resumes after 3.5–4.9 are merged: enable the gate, it re-checks PR #7 from scratch
+- [ ] 7.2 Send-back path: a forced "changes" or red Verify on an agent PR is closed by the gate with the reason on the issue, and the worker starts again; check in its run that the worker could read the gate's comment (design Risks: integrity floor); dispatch the worker for an unlabelled issue and see it skip before the agent (4.6)
 - [ ] 7.3 Record what broke during 7.1–7.2 in `docs/talk-notes.md`

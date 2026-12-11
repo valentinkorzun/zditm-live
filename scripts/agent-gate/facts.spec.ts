@@ -3,12 +3,13 @@ import { describe, expect, test } from 'vitest';
 import { AGENT_AUTHOR } from './decide.ts';
 import {
 	gatherFacts,
-	linkedIssue,
 	reviewerRefusal,
 	VERIFY_CHECK,
 	type Raw,
 	type RawCheckRun,
+	type RawClosingIssue,
 	type RawClosedPr,
+	type RawComment,
 	type RawReview,
 	type RawRun
 } from './facts.ts';
@@ -53,10 +54,15 @@ function reviewerRun(end: string, minutes: number, overrides: Partial<RawRun> = 
 	};
 }
 
+/** An issue the PR closes, as GitHub's `closingIssuesReferences` lists it (GraphQL). */
+function closing(number: number, overrides: Partial<RawClosingIssue> = {}): RawClosingIssue {
+	return { number, state: 'OPEN', labels: { nodes: [{ name: 'agent' }] }, ...overrides };
+}
+
 function closedPr(overrides: Partial<RawClosedPr> = {}): RawClosedPr {
 	return {
 		number: 3,
-		body: 'Closes #12',
+		closingIssues: [12],
 		merged_at: null,
 		user: { login: AGENT_AUTHOR },
 		labels: [{ name: 'agent' }],
@@ -67,12 +73,14 @@ function closedPr(overrides: Partial<RawClosedPr> = {}): RawClosedPr {
 function raw(overrides: Partial<Raw> = {}): Raw {
 	return {
 		pr: { number: 5, body: 'Adds Polish.\n\nCloses #12', head: { sha: HEAD }, mergeable: true },
+		closingIssues: [closing(12)],
 		files: [{ filename: 'messages/pl.json' }],
 		checkRuns: [verifyRun()],
 		behindBy: 0,
 		reviews: [review()],
 		reviewerRuns: [],
 		closedPrs: [],
+		comments: [],
 		...overrides
 	};
 }
@@ -83,21 +91,48 @@ function factsOf(r: Raw, now: Date = NOW) {
 	return gathered;
 }
 
-describe('linkedIssue', () => {
-	test('reads the issue from "Closes #N"', () => {
-		expect(linkedIssue('Adds Polish.\n\nCloses #12')).toBe(12);
+describe("gatherFacts: linked issue from GitHub's closing references", () => {
+	test('exactly one open issue labelled agent: that is the linked issue', () => {
+		const gathered = factsOf(raw());
+		expect([gathered.issue, gathered.facts.issueProblem]).toEqual([12, '']);
 	});
 
-	test('the keyword is case-insensitive', () => {
-		expect(linkedIssue('closes #7')).toBe(7);
+	test('the body text is not read: only the closing references count', () => {
+		const r = raw({ pr: { ...raw().pr, body: 'see closes #42 later\nCloses #6' } });
+		expect(factsOf(r).issue).toBe(12);
 	});
 
-	test('a bare mention is not a link', () => {
-		expect(linkedIssue('See #12')).toBeNull();
+	test('a PR that closes no issue has no linked issue', () => {
+		const gathered = factsOf(raw({ closingIssues: [] }));
+		expect([gathered.issue, gathered.facts.issueProblem]).toEqual([
+			null,
+			'It closes no issue; an agent PR must close exactly one open issue labelled agent.'
+		]);
 	});
 
-	test('an empty body has no issue', () => {
-		expect(linkedIssue(null)).toBeNull();
+	test('a PR that closes two issues has no linked issue', () => {
+		const gathered = factsOf(raw({ closingIssues: [closing(12), closing(13)] }));
+		expect([gathered.issue, gathered.facts.issueProblem]).toEqual([
+			null,
+			'It closes #12, #13; an agent PR must close exactly one open issue labelled agent.'
+		]);
+	});
+
+	test('a closed issue is not a linked issue', () => {
+		const gathered = factsOf(raw({ closingIssues: [closing(12, { state: 'CLOSED' })] }));
+		expect([gathered.issue, gathered.facts.issueProblem]).toEqual([
+			null,
+			'It closes #12, which is closed; an agent PR must close exactly one open issue labelled agent.'
+		]);
+	});
+
+	test('an issue without the label agent is not a linked issue', () => {
+		const r = raw({ closingIssues: [closing(12, { labels: { nodes: [{ name: 'bug' }] } })] });
+		const gathered = factsOf(r);
+		expect([gathered.issue, gathered.facts.issueProblem]).toEqual([
+			null,
+			'It closes #12, which has no label agent; an agent PR must close exactly one open issue labelled agent.'
+		]);
 	});
 });
 
@@ -118,7 +153,10 @@ describe('gatherFacts', () => {
 				reviewInProgress: false,
 				reviewerRefused: false,
 				reviewerRetryAt: '',
-				closedAttempts: 0
+				closedAttempts: 0,
+				issueProblem: '',
+				reviewTries: 0,
+				ownerNotified: false
 			}
 		});
 	});
@@ -300,7 +338,7 @@ describe('gatherFacts: earlier attempts', () => {
 			closedPrs: [
 				closedPr({ number: 3 }),
 				closedPr({ number: 4, merged_at: '2026-12-10T00:00:00Z' }),
-				closedPr({ number: 6, body: 'Closes #99' }),
+				closedPr({ number: 6, closingIssues: [99] }),
 				closedPr({ number: 7, user: { login: 'valentinkorzun' } }),
 				closedPr({ number: 8, labels: [] }),
 				closedPr({ number: 5 })
@@ -311,8 +349,42 @@ describe('gatherFacts: earlier attempts', () => {
 	});
 
 	test('a PR with no linked issue has no earlier attempts', () => {
-		const r = raw({ pr: { ...raw().pr, body: 'No link' }, closedPrs: [closedPr()] });
+		const r = raw({ closingIssues: [], closedPrs: [closedPr()] });
 		const gathered = factsOf(r);
 		expect([gathered.issue, gathered.facts.closedAttempts]).toEqual([null, 0]);
+	});
+});
+
+describe("gatherFacts: the gate's review tries on the current head", () => {
+	const GATE = 'github-actions[bot]';
+	const note = (body: string, login = GATE): RawComment => ({ user: { login }, body });
+	const tried = (sha: string, n: number) =>
+		note(`Agent PR gate: reviewer dispatched for ${sha} (try ${n} of 2)`);
+
+	test("counts only the gate's markers for the current head", () => {
+		const comments = [
+			tried(HEAD, 1),
+			tried('aaa1111', 1),
+			note(`Agent PR gate: reviewer dispatched for ${HEAD} (try 2 of 2)`, 'someone'),
+			note('Please review again'),
+			tried(HEAD, 2)
+		];
+		expect(factsOf(raw({ comments })).facts.reviewTries).toBe(2);
+	});
+
+	test('a new head starts with no tries', () => {
+		const comments = [tried('aaa1111', 1), tried('aaa1111', 2)];
+		expect(factsOf(raw({ comments })).facts.reviewTries).toBe(0);
+	});
+
+	test('the owner was told about this head only by the gate’s note for this head', () => {
+		const told = (sha: string, login = GATE) =>
+			note(
+				`Agent PR gate: no reviewer verdict for ${sha} after 2 tries; this PR needs the owner. x`,
+				login
+			);
+		expect(factsOf(raw({ comments: [told(HEAD)] })).facts.ownerNotified).toBe(true);
+		expect(factsOf(raw({ comments: [told('aaa1111')] })).facts.ownerNotified).toBe(false);
+		expect(factsOf(raw({ comments: [told(HEAD, 'someone')] })).facts.ownerNotified).toBe(false);
 	});
 });

@@ -1,4 +1,5 @@
 import type { Action } from './decide.ts';
+import { needsOwner, reviewDispatched } from './markers.ts';
 
 /** One GitHub REST write. `app` calls use the agents' App token, `actions` the workflow token. */
 export type Call = {
@@ -13,6 +14,10 @@ export type PlanContext = {
 	head: string;
 	issue: number | null;
 	earlierAttempts: number[];
+	/** The gate's reviewer dispatches for this head so far (design decision 14). */
+	reviewTries: number;
+	/** The gate already told the owner that this head got no verdict. */
+	ownerNotified: boolean;
 };
 
 const closePr = (pr: number): Call => ({
@@ -41,9 +46,14 @@ export function plan(action: Action, ctx: PlanContext): Call[] {
 	const { pr, head, issue } = ctx;
 	switch (action.kind) {
 		case 'wait':
-			return [];
+			return action.needsOwner && !ctx.ownerNotified
+				? [comment(pr, needsOwner(head, action.reason))]
+				: [];
 		case 'dispatch-review':
-			return [dispatch('pr-reviewer.lock.yml', { pr: String(pr), head })];
+			return [
+				dispatch('pr-reviewer.lock.yml', { pr: String(pr), head }),
+				comment(pr, reviewDispatched(head, ctx.reviewTries + 1))
+			];
 		case 'update-branch':
 			return [
 				{

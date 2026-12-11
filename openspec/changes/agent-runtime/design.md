@@ -19,6 +19,10 @@ Two GitHub rules shape the design:
 - An owner-labelled issue reaches a merged PR or an explained close with no human step.
 - Every decision that can be code is code (gate, attempt counting, path checks); models only
   write code, review and diagnose.
+- **Code decides, AI proposes.** A model may write text and say yes or no. Code picks every
+  target and action: which issue or pull request a write goes to, which commit a verdict is for,
+  which issue a pull request closes, which paths may change, and whether to merge. Where a model's
+  output names a target (`Closes #N`), code checks it against facts from GitHub before acting.
 - Each guard is checked by a test or by CI, not by a prompt alone.
 
 **Non-Goals:** PR fixer, Cloudflare build watcher, z.ai quota gate, scheduled improvement work,
@@ -66,35 +70,48 @@ agents for human PRs.
    `update-branch` and merge, so that Verify runs on the updated head and CI runs on `main` after
    the merge. It dispatches workflows with `GITHUB_TOKEN`.
 
-5. **The gate counts attempts.** On `send-back`, the gate counts this issue's closed unmerged
-   agent PRs (body has `Closes #N`). At two it gives up instead: label `agent-gave-up`, a summary
-   comment, close. Otherwise it comments the reason and dispatches the issue-worker with the issue
-   number. A deterministic count cannot be talked out of the limit by a model.
+5. **The gate counts attempts, on a checked issue.** The linked issue of an agent PR comes from
+   GitHub's own closing references (GraphQL `closingIssuesReferences`), the same list GitHub
+   closes on merge, not from a regex over the agent-written body. It counts only when there is
+   exactly one, open and labelled `agent`; otherwise the PR has no linked issue, the gate does not
+   merge it, closes it with the reason and dispatches nobody. On `send-back`, the gate counts the
+   checked issue's closed unmerged agent PRs (same source). At two it gives up instead: label
+   `agent-gave-up`, a summary comment, close. Otherwise it comments the reason and dispatches the
+   issue-worker with the issue number. A deterministic count cannot be talked out of the limit by
+   a model.
+   Found by the self-attack of 2026-12-11: the first `closes #N` anywhere in the body was trusted,
+   so an injected agent could point the gate, and GitHub's auto-close on merge, at any issue.
 
 6. **Allowed paths are enforced twice, from one list.** The issue-worker's
    `safe-outputs.create-pull-request.allowed-files` stops the patch at creation time. The gate
    checks again before merging, with the list in `scripts/agent-gate/paths.ts`. A unit test reads
-   `issue-worker.md` and fails if the two lists differ.
+   `issue-worker.md` and fails if the two lists differ. `paths.ts` refuses any path not in normal
+   form (a `..` or `.` segment, an empty segment, a leading `/`); git refuses such paths today, but
+   the gate does not rely on that.
 
 7. **Who starts whom.**
    ```
    owner labels issue `agent` ──▶ issue-worker ──PR (as the App)──────────▶ CI Verify
-   ci-doctor's issue (as the App) ─┘    ▲                                      │ workflow_run
+                                        ▲                                      │ workflow_run
                                         │ dispatch (send-back)                 ▼
-   CI fails on main ─▶ ci-doctor                                      Agent PR gate
+   CI fails on main ─▶ ci-doctor ─▶ issue `ci` (owner decides)        Agent PR gate
                                                           dispatch ┌──────┴──────┐
                                                                    ▼             ▼
                                                              pr-reviewer     merge / close
                                                              (verdict) ──workflow_run──▶ gate
    ```
    The issue-worker triggers on `issues: labeled` with `names: [agent]` and on `workflow_dispatch`
-   with an `issue` input. ci-doctor triggers on `workflow_run` of CI on `main` with conclusion
-   `failure`. It files the issue through `create-issue` as the App (label `agent`, title prefix
-   `[ci-doctor] `, deduplicated by title); the label event starts the worker.
+   with an `issue` input. Both paths pass one pre-activation step (code, before the agent) that
+   reads the issue and stops the run unless it is open and labelled `agent`; the dispatch path had
+   no such check, so a dispatched number was trusted. ci-doctor triggers on `workflow_run` of CI
+   on `main` with conclusion `failure`. It files the issue through `create-issue` as the App
+   (label `ci`, title prefix `[ci-doctor] `, deduplicated by title) and starts nothing: its input
+   is CI logs, which can carry text from agent PRs, so it must not create work for agents by
+   itself. The owner labels the issue `agent` to start the worker.
    gh-aw lets only people with write access start a workflow; bots must be listed in `on.bots`.
-   The issue-worker lists `github-actions[bot]` (the gate's dispatch) and
-   `zditm-live-agents[bot]` (ci-doctor's label); the pr-reviewer lists `github-actions[bot]`;
-   ci-doctor lists both, since CI on `main` also runs after a merge by the App. The gate dispatches
+   The issue-worker lists `github-actions[bot]` (the gate's dispatch) only; the pr-reviewer lists
+   `github-actions[bot]`; ci-doctor lists both, since CI on `main` also runs after a merge by the
+   App. The gate dispatches
    the pr-reviewer with two inputs, `pr` and `head`, and the review is pinned to that head
    (`commit-id`). Every agent uses `concurrency.queue: max`: the default keeps only the newest
    waiting run, which would drop one of two issues labelled close together.
@@ -104,9 +121,11 @@ agents for human PRs.
    without recompiling. `.lock.yml` files are generated, so Prettier ignores them.
 
 9. **Untrusted input.** Issue bodies and PR diffs may carry prompt injection. Limits: only the
-   owner's (or the App's) label starts the worker; agents have read-only permissions; writes go only through
-   typed safe-outputs with `max` counts and allowed labels; gh-aw threat detection stays on; the
-   gate merges only after code checks.
+   owner's label starts the worker; agents have read-only permissions; writes go only through
+   typed safe-outputs with `max` counts, allowed labels and targets set by code (decision 13);
+   gh-aw threat detection stays on; the gate merges only after code checks. On a public repo
+   gh-aw's GitHub MCP gateway filters what agents read at `min-integrity: approved` by default;
+   every agent but the reviewer keeps that floor (decision 12).
 
 10. **Repo setting:** "Allow GitHub Actions to create and approve pull requests" is turned on (API
     `actions/permissions/workflow`, `can_approve_pull_request_reviews: true`). Without it the
@@ -124,6 +143,47 @@ agents for human PRs.
     `dispatch-review`. An hour after the newer failure the gate dispatches again, so an outage
     costs at most two dead runs an hour and the gate never stays shut. Like `reviewInProgress`, the
     fact covers all reviewer runs, because a dispatched run does not name its PR.
+    This rule measures how long a run took, not whether it gave a verdict, so it misses a slow
+    failure: on 2026-12-11 the reviewer worked 16 minutes, could not read the diff and ended
+    without a verdict, and the gate would have dispatched it again and again. alerty-pl has the
+    same gap. Decision 14 bounds that case; this rule stays for provider outages, which hit every
+    PR at once.
+
+12. **The reviewer reads diffs below the default integrity floor.** On a public repo gh-aw sets
+    `min-integrity: approved` when none is configured. The diff and changed files of any PR keep
+    integrity `none` whoever wrote them (gh-aw `reference/integrity.md`, "Reviewing Pull Request
+    Content"), so on 2026-12-11 the reviewer could read no diff, called `report_incomplete` and
+    gave no verdict. `trusted-users` and `approval-labels` do not help: they raise PR metadata,
+    not patches. The reviewer alone sets `tools.github.min-integrity: none`, with its reach cut to
+    what it needs: GitHub tools limited to reading the pull request and its issue, bash limited to
+    read-only commands on the checkout of `main` (no `git`, whose fetch of the PR head also failed
+    in the sandbox), and a prompt that treats the diff as data, not instructions. It keeps one
+    write, the verdict, which gh-aw's own example for such a reviewer leaves out; here the verdict
+    is advice that the gate re-checks with code (paths, author, Verify, head, linked issue), so an
+    injected approval can at worst pass bad code inside the allowed paths.
+    alerty-pl's reviewer also runs at `none`, with all GitHub toolsets and a wide bash, reads the
+    diff through `gh pr diff` in a pre-agent step, and may post verdicts on any PR (`target: "*"`,
+    up to 5) while reading several PRs in one context. Rejected for zditm-live: a diff could make
+    that reviewer vote on another PR. Also rejected: fetching the PR head to disk before the agent,
+    which reaches the same content while hiding that the floor was lowered.
+
+13. **Write targets are set by code.** Every agent safe-output that takes a target gets it from
+    the trigger or the dispatch inputs: the reviewer's review goes to `inputs.pr` at
+    `inputs.head`; the issue-worker's `close-issue` and `add-comment` go to the issue it was
+    started for. No agent workflow uses `target: "*"`, and only `pr-reviewer.md` declares
+    `submit-pull-request-review`, so no other workflow can produce a review the gate would read as
+    a verdict. A unit test reads the workflow `.md` files and enforces both, so the rule is guarded
+    by CI, not by memory.
+
+14. **At most two reviews per head without a verdict.** Each time the gate dispatches the
+    reviewer it comments on the PR `Agent PR gate: reviewer dispatched for <sha> (try N of 2)`.
+    `facts.ts` counts the gate's own such comments for the current head; with two and no verdict,
+    `decide` returns `wait` with the reason, and `plan` comments once that the PR needs the owner.
+    The owner can close the PR, or dispatch the reviewer by hand; a verdict on the head or a new
+    head lifts the stop. The marker is a fact the gate wrote, not a guess about the cause. Its
+    author is `github-actions[bot]`, which other workflows can also write as; a forged marker can
+    only lower the count left, so it stops the gate sooner (fail closed) and never keeps it going.
+    The comments also show the owner in the PR what the gate did.
 
 ## Risks / Trade-offs
 
@@ -138,3 +198,10 @@ agents for human PRs.
   upgrades are deliberate.
 - **z.ai quota**: a separate key means no competition with alerty-pl. A quota gate is added only if
   runs start failing on 429.
+- **The integrity floor may hide bot-written text from the issue-worker.** It keeps
+  `min-integrity: approved`. The gate's send-back comment (`github-actions[bot]`) and the body of
+  a ci-doctor issue (`zditm-live-agents[bot]`) may be filtered out for it. Not assumed either way:
+  task 7.2 checks what the worker sees on a send-back. If it is filtered, the fix is
+  `trusted-users` for that one bot on the issue-worker, not a lower floor.
+- **One reviewer run per PR costs more quota** than alerty-pl's one run for all PRs; it is the
+  price of keeping each verdict tied to the one PR the reviewer read.
