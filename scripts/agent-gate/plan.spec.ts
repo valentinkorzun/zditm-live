@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'vitest';
+import { isReviewDispatched } from './markers.ts';
 import { plan, type PlanContext } from './plan.ts';
 
 const ctx: PlanContext = {
@@ -7,7 +8,8 @@ const ctx: PlanContext = {
 	issue: 12,
 	earlierAttempts: [],
 	reviewTries: 0,
-	ownerNotified: false
+	ownerNotified: false,
+	previousSkipped: false
 };
 
 describe('plan', () => {
@@ -30,6 +32,20 @@ describe('plan', () => {
 				body: { body: 'Agent PR gate: reviewer dispatched for bbb2222 (try 2 of 2)' }
 			}
 		]);
+	});
+
+	test('after a quota skip the marker says so, and the reader still counts it (zai-quota-gate 5)', () => {
+		const calls = plan({ kind: 'dispatch-review' }, { ...ctx, previousSkipped: true });
+		const text =
+			'Agent PR gate: reviewer dispatched for bbb2222 (try 1 of 2; the previous run was skipped by the z.ai quota)';
+		expect(calls[1]).toEqual({
+			token: 'actions',
+			method: 'POST',
+			path: '/issues/5/comments',
+			body: { body: text }
+		});
+		expect(isReviewDispatched(text, 'bbb2222')).toBe(true);
+		expect(isReviewDispatched(text, 'aaa1111')).toBe(false);
 	});
 
 	test('waiting for the owner: say so once on the PR', () => {

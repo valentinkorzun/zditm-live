@@ -154,6 +154,7 @@ describe('gatherFacts', () => {
 			kind: 'facts',
 			issue: 12,
 			earlierAttempts: [],
+			lastReviewSkipped: false,
 			facts: {
 				files: ['messages/pl.json'],
 				verify: 'success',
@@ -535,6 +536,30 @@ describe('gatherFacts: a reviewer run the quota skipped is not a try (zai-quota-
 		const run = gateRun({ status: 'in_progress', conclusion: null });
 		const r = raw({ comments, reviews: [], reviewerRuns: [run], quotaSkips: [skipped()] });
 		expect(factsOf(r, AT_1505).facts.reviewTries).toBe(1);
+	});
+
+	test('a marker with the skip note counts as a try for its head', () => {
+		const noted = {
+			...marker(HEAD, '2026-12-11T15:12:00Z'),
+			body: `Agent PR gate: reviewer dispatched for ${HEAD} (try 1 of 2; the previous run was skipped by the z.ai quota)`
+		};
+		const r = raw({
+			comments: [...comments, noted],
+			reviews: [],
+			reviewerRuns: [gateRun()],
+			quotaSkips: [skipped()]
+		});
+		expect(factsOf(r, AT_1511).facts.reviewTries).toBe(1);
+	});
+
+	test('the newest gate run for the head was skipped: the next marker notes it', () => {
+		const skippedRun = gateRun({ id: 7 });
+		const realRun = gateRun({ id: 8, updated_at: '2026-12-11T15:40:00Z' });
+		const r = (runs: RawRun[]) =>
+			raw({ comments, reviews: [], reviewerRuns: runs, quotaSkips: [skipped(7)] });
+		expect(factsOf(r([skippedRun]), AT_1511).lastReviewSkipped).toBe(true);
+		expect(factsOf(r([realRun, skippedRun]), AT_1511).lastReviewSkipped).toBe(false);
+		expect(factsOf(r([]), AT_1511).lastReviewSkipped).toBe(false);
 	});
 
 	test('more skips than markers: the count stops at 0', () => {

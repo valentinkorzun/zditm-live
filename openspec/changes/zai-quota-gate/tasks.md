@@ -71,7 +71,7 @@
 - [x] 7.1 `resumeAt`: the reset plus 25 minutes for the notice, the 429 text and the 5-hour
       fallback; a stale notice gives the end of the run plus 30 minutes; the reviewer hold uses the
       same time. Tests first
-- [ ] 7.2 Marker after a quota skip: `(try N of 2; the previous run was skipped by the z.ai quota)`
+- [x] 7.2 Marker after a quota skip: `(try N of 2; the previous run was skipped by the z.ai quota)`
       when the newest gate reviewer run for the head was skipped; `isReviewDispatched` still
       matches it. Tests first
 - [ ] 7.3 `npm run verify` exits 0; the lock files match `gh aw compile`

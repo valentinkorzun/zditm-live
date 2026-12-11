@@ -112,29 +112,37 @@ export function gateReviewerRuns(
  * runs for that head that the quota skipped, never below 0. Each marker comes with one gate
  * dispatch, and each such skipped run is one of them, so the difference is the dispatches that
  * reached a review. `hold` names when the gate may dispatch again (the newest skip's reset plus
- * the margin, retry.ts `resumeAt`) while that is still ahead.
+ * the margin, retry.ts `resumeAt`) while that is still ahead. `lastSkipped`: the newest of the
+ * gate's runs for the head was a quota skip, so the next marker notes it.
  */
-function reviewTriesOf(raw: Raw, markers: number, now: Date): { tries: number; hold: string } {
+function reviewTriesOf(
+	raw: Raw,
+	markers: number,
+	now: Date
+): { tries: number; hold: string; lastSkipped: boolean } {
 	const head = raw.pr.head.sha;
-	const skips = gateReviewerRuns(raw.reviewerRuns, raw.pr.number, head)
-		.flatMap((r) => {
-			const skip = raw.quotaSkips.find((s) => s.runId === r.id);
-			return skip ? [{ run: r, notices: skip.notices }] : [];
-		})
-		.toSorted((a, b) => Date.parse(b.run.updated_at) - Date.parse(a.run.updated_at));
+	const runs = gateReviewerRuns(raw.reviewerRuns, raw.pr.number, head).toSorted(
+		(a, b) => Date.parse(b.updated_at) - Date.parse(a.updated_at)
+	);
+	const skips = runs.flatMap((r) => {
+		const skip = raw.quotaSkips.find((s) => s.runId === r.id);
+		return skip ? [{ run: r, notices: skip.notices }] : [];
+	});
 	const tries = Math.max(0, markers - skips.length);
 	const [newest] = skips;
-	if (!newest) return { tries, hold: '' };
+	const lastSkipped = newest !== undefined && runs[0] === newest.run;
+	if (!newest) return { tries, hold: '', lastSkipped };
 	const at = resumeAt({
 		notices: newest.notices,
 		log: '',
 		endedAt: new Date(newest.run.updated_at)
 	});
-	if (at.getTime() <= now.getTime()) return { tries, hold: '' };
+	if (at.getTime() <= now.getTime()) return { tries, hold: '', lastSkipped };
 	const hhmm = at.toISOString().slice(11, 16);
 	return {
 		tries,
-		hold: `The z.ai quota skipped the PR reviewer for ${head} (run ${newest.run.id}); the gate dispatches again after ${hhmm} UTC.`
+		hold: `The z.ai quota skipped the PR reviewer for ${head} (run ${newest.run.id}); the gate dispatches again after ${hhmm} UTC.`,
+		lastSkipped
 	};
 }
 
@@ -164,7 +172,14 @@ export function reviewerRefusal(runs: readonly RawRun[], now: Date): Refusal {
 }
 
 export type Gathered =
-	| { kind: 'facts'; facts: PrFacts; issue: number | null; earlierAttempts: number[] }
+	| {
+			kind: 'facts';
+			facts: PrFacts;
+			issue: number | null;
+			earlierAttempts: number[];
+			/** The newest gate reviewer run for this head was skipped by the z.ai quota. */
+			lastReviewSkipped: boolean;
+	  }
 	| { kind: 'unknown'; reason: string };
 
 const ONE_ISSUE = 'an agent PR must close exactly one open issue labelled agent.';
@@ -259,12 +274,13 @@ export function gatherFacts(raw: Raw, now: Date = new Date()): Gathered {
 		.map((c) => c.body ?? '');
 	const refusal = reviewerRefusal(raw.reviewerRuns, now);
 	const markers = gateNotes.filter((b) => isReviewDispatched(b, head)).length;
-	const { tries, hold } = reviewTriesOf(raw, markers, now);
+	const { tries, hold, lastSkipped } = reviewTriesOf(raw, markers, now);
 	const earlierAttempts = issue === null ? [] : earlierAttemptsOf(raw.closedPrs, issue, pr.number);
 	return {
 		kind: 'facts',
 		issue,
 		earlierAttempts,
+		lastReviewSkipped: lastSkipped,
 		facts: {
 			files: raw.files.flatMap((f) =>
 				f.previous_filename ? [f.filename, f.previous_filename] : [f.filename]

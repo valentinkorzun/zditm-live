@@ -312,7 +312,7 @@ async function prPass(agentPrs: readonly OpenPr[]): Promise<number> {
 				continue;
 			}
 			const action = decide(gathered.facts);
-			const { issue, earlierAttempts } = gathered;
+			const { issue, earlierAttempts, lastReviewSkipped } = gathered;
 			const { reviewTries, ownerNotified } = gathered.facts;
 			const calls = plan(action, {
 				pr: number,
@@ -320,7 +320,8 @@ async function prPass(agentPrs: readonly OpenPr[]): Promise<number> {
 				issue,
 				earlierAttempts,
 				reviewTries,
-				ownerNotified
+				ownerNotified,
+				previousSkipped: lastReviewSkipped
 			});
 			const why = 'reason' in action ? ` (${action.reason})` : '';
 			console.log(`#${number} ${head.slice(0, 7)}: ${action.kind}${why}`);
