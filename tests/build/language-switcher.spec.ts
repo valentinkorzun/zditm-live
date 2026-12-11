@@ -20,6 +20,11 @@ function pressed(target: Page, code: string): Promise<string | null> {
 	return target.getByRole('button', { name: code, exact: true }).getAttribute('aria-pressed');
 }
 
+/** Whether the switcher button named `code` on `target` takes a click. */
+function enabled(target: Page, code: string): Promise<boolean> {
+	return target.getByRole('button', { name: code, exact: true }).isEnabled();
+}
+
 /** Waits until `target` is in `locale`: its tagline is on the page and <html> says so. */
 async function untilPageIsIn(target: Page, locale: string): Promise<void> {
 	const { app_tagline } = messages(locale);
@@ -41,6 +46,23 @@ async function slowAppScripts(context: BrowserContext): Promise<void> {
 		await new Promise((done) => setTimeout(done, 300));
 		await route.continue();
 	});
+}
+
+/**
+ * Holds the app's scripts back until the function it returns is called. Until then the app cannot
+ * start, however busy the runner is, and the page is the prerendered one a user gets while the
+ * scripts load. A delay, as `slowAppScripts` uses, could run out while a check is still running.
+ */
+async function holdAppScripts(context: BrowserContext): Promise<() => void> {
+	let letTheAppStart!: () => void;
+	const held = new Promise<void>((done) => {
+		letTheAppStart = done;
+	});
+	await context.route('**/_app/immutable/**', async (route) => {
+		await held;
+		await route.continue();
+	});
+	return letTheAppStart;
 }
 
 /**
@@ -115,6 +137,41 @@ describe('language switcher in the built app', () => {
 
 				await untilPageIsIn(nextVisit, 'pl');
 				expect(await pressed(nextVisit, 'PL')).toBe('true');
+			} finally {
+				await browser.close();
+			}
+		},
+		browserTest
+	);
+
+	it(
+		'does not lose a click made before the app has started',
+		async () => {
+			const browser = await chromium.launch();
+			try {
+				// The browser prefers a language the app does not ship, so the visit starts in English.
+				const context = await browser.newContext({ locale: 'de-DE' });
+				const letTheAppStart = await holdAppScripts(context);
+				const visit = await context.newPage();
+				await visit.goto(origin);
+
+				// The prerendered page is up and the app has not started: no script could switch
+				// the language yet, and each button says that it cannot be pressed.
+				for (const code of ['EN', 'PL', 'UK']) {
+					expect(await enabled(visit, code), code).toBe(false);
+				}
+
+				// PL is clicked now, before the app has started. Playwright presses an enabled button
+				// at once and keeps trying a disabled one, so this click waits, as the buttons do, and
+				// the app starts right after.
+				const clickPl = visit.getByRole('button', { name: 'PL', exact: true }).click();
+				letTheAppStart();
+				await clickPl;
+
+				// The click reached the button as soon as the app had started, and switched the page.
+				await untilPageIsIn(visit, 'pl');
+				expect(await pressed(visit, 'PL')).toBe('true');
+				expect(await pressed(visit, 'EN')).toBe('false');
 			} finally {
 				await browser.close();
 			}
