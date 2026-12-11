@@ -1,0 +1,357 @@
+{
+	"data": {
+		"stop": { "name": "Brama Portowa", "number": "10813" },
+		"departures": [
+			{
+				"line": {
+					"id": 63,
+					"number": "522",
+					"type": "NIGHT",
+					"subtype": "NORMAL",
+					"vehicle_type": "BUS",
+					"on_demand": false,
+					"disruption": false,
+					"disruption_url": null
+				},
+				"trip": {
+					"service": "522-02",
+					"gtfs_id": "512429_N46",
+					"start_date": "2026-12-11",
+					"headsign": { "short": "Osiedle Kasztanowe", "long": "Osiedle Kasztanowe" },
+					"direction_id": 0,
+					"route_variant_number": 11,
+					"accessibility": "LOW_FLOOR",
+					"note": null
+				},
+				"departure_time": {
+					"scheduled": "2026-12-11T22:54:00.000000Z",
+					"estimated": "2026-12-11T22:55:44.000000Z",
+					"departing_now": false,
+					"real_time": true,
+					"canceled": false
+				},
+				"request_stop": true,
+				"vehicle": {
+					"id": 1899,
+					"number": "10837",
+					"model": "Solaris Urbino 12",
+					"low_floor": true,
+					"ticket_machine": null,
+					"stuck": false
+				}
+			},
+			{
+				"line": {
+					"id": 72,
+					"number": "531",
+					"type": "NIGHT",
+					"subtype": "NORMAL",
+					"vehicle_type": "BUS",
+					"on_demand": false,
+					"disruption": false,
+					"disruption_url": null
+				},
+				"trip": {
+					"service": "531-01",
+					"gtfs_id": "434978_N46",
+					"start_date": "2026-12-11",
+					"headsign": { "short": "Osiedle Bukowe", "long": "Osiedle Bukowe" },
+					"direction_id": 1,
+					"route_variant_number": 12,
+					"accessibility": "LOW_FLOOR",
+					"note": null
+				},
+				"departure_time": {
+					"scheduled": "2026-12-11T23:04:00.000000Z",
+					"estimated": "2026-12-11T23:04:00.000000Z",
+					"departing_now": false,
+					"real_time": false,
+					"canceled": false
+				},
+				"request_stop": true,
+				"vehicle": null
+			},
+			{
+				"line": {
+					"id": 73,
+					"number": "532",
+					"type": "NIGHT",
+					"subtype": "NORMAL",
+					"vehicle_type": "BUS",
+					"on_demand": false,
+					"disruption": false,
+					"disruption_url": null
+				},
+				"trip": {
+					"service": "532-01",
+					"gtfs_id": "434938_N46",
+					"start_date": "2026-12-11",
+					"headsign": { "short": "Osiedle Bukowe", "long": "Osiedle Bukowe" },
+					"direction_id": 1,
+					"route_variant_number": 12,
+					"accessibility": "LOW_FLOOR",
+					"note": null
+				},
+				"departure_time": {
+					"scheduled": "2026-12-11T23:24:00.000000Z",
+					"estimated": "2026-12-11T23:24:00.000000Z",
+					"departing_now": false,
+					"real_time": true,
+					"canceled": false
+				},
+				"request_stop": true,
+				"vehicle": {
+					"id": 1431,
+					"number": "10907",
+					"model": "MAN NG363",
+					"low_floor": true,
+					"ticket_machine": null,
+					"stuck": false
+				}
+			},
+			{
+				"line": {
+					"id": 72,
+					"number": "531",
+					"type": "NIGHT",
+					"subtype": "NORMAL",
+					"vehicle_type": "BUS",
+					"on_demand": false,
+					"disruption": false,
+					"disruption_url": null
+				},
+				"trip": {
+					"service": "531-02",
+					"gtfs_id": "434987_N46",
+					"start_date": "2026-12-11",
+					"headsign": { "short": "Osiedle Bukowe", "long": "Osiedle Bukowe" },
+					"direction_id": 1,
+					"route_variant_number": 12,
+					"accessibility": "LOW_FLOOR",
+					"note": null
+				},
+				"departure_time": {
+					"scheduled": "2026-12-11T23:44:00.000000Z",
+					"estimated": "2026-12-11T23:44:00.000000Z",
+					"departing_now": false,
+					"real_time": false,
+					"canceled": false
+				},
+				"request_stop": true,
+				"vehicle": null
+			},
+			{
+				"line": {
+					"id": 63,
+					"number": "522",
+					"type": "NIGHT",
+					"subtype": "NORMAL",
+					"vehicle_type": "BUS",
+					"on_demand": false,
+					"disruption": false,
+					"disruption_url": null
+				},
+				"trip": {
+					"service": "522-01",
+					"gtfs_id": "512424_N46",
+					"start_date": "2026-12-11",
+					"headsign": { "short": "D\u0105bie Osiedle", "long": "D\u0105bie Osiedle" },
+					"direction_id": 0,
+					"route_variant_number": 31,
+					"accessibility": "LOW_FLOOR",
+					"note": {
+						"pl": "Kurs tylko do p\u0119tli \u201eD\u0105bie Osiedle\u201d",
+						"en": "Journey to the \u2018D\u0105bie Osiedle\u2019 loop only",
+						"de": "Fahrt nur zur Kehrschleife \u201eD\u0105bie Osiedle\u201c",
+						"uk": "\u041a\u0443\u0440\u0441 \u0442\u0456\u043b\u044c\u043a\u0438 \u0434\u043e \u043a\u0456\u043d\u0446\u0435\u0432\u043e\u0457 \u0437\u0443\u043f\u0438\u043d\u043a\u0438 \u00abD\u0105bie Osiedle\u00bb"
+					}
+				},
+				"departure_time": {
+					"scheduled": "2026-12-11T23:57:00.000000Z",
+					"estimated": "2026-12-11T23:57:00.000000Z",
+					"departing_now": false,
+					"real_time": false,
+					"canceled": false
+				},
+				"request_stop": true,
+				"vehicle": null
+			},
+			{
+				"line": {
+					"id": 73,
+					"number": "532",
+					"type": "NIGHT",
+					"subtype": "NORMAL",
+					"vehicle_type": "BUS",
+					"on_demand": false,
+					"disruption": false,
+					"disruption_url": null
+				},
+				"trip": {
+					"service": "532-02",
+					"gtfs_id": "434946_N46",
+					"start_date": "2026-12-11",
+					"headsign": { "short": "Osiedle Bukowe", "long": "Osiedle Bukowe" },
+					"direction_id": 1,
+					"route_variant_number": 12,
+					"accessibility": "LOW_FLOOR",
+					"note": null
+				},
+				"departure_time": {
+					"scheduled": "2026-12-12T00:04:00.000000Z",
+					"estimated": "2026-12-12T00:04:00.000000Z",
+					"departing_now": false,
+					"real_time": true,
+					"canceled": false
+				},
+				"request_stop": true,
+				"vehicle": {
+					"id": 1999,
+					"number": "10891",
+					"model": "Mercedes-Benz O530G",
+					"low_floor": true,
+					"ticket_machine": null,
+					"stuck": false
+				}
+			},
+			{
+				"line": {
+					"id": 72,
+					"number": "531",
+					"type": "NIGHT",
+					"subtype": "NORMAL",
+					"vehicle_type": "BUS",
+					"on_demand": false,
+					"disruption": false,
+					"disruption_url": null
+				},
+				"trip": {
+					"service": "531-01",
+					"gtfs_id": "434980_N46",
+					"start_date": "2026-12-11",
+					"headsign": { "short": "Osiedle Bukowe", "long": "Osiedle Bukowe" },
+					"direction_id": 1,
+					"route_variant_number": 12,
+					"accessibility": "LOW_FLOOR",
+					"note": null
+				},
+				"departure_time": {
+					"scheduled": "2026-12-12T00:24:00.000000Z",
+					"estimated": "2026-12-12T00:24:00.000000Z",
+					"departing_now": false,
+					"real_time": false,
+					"canceled": false
+				},
+				"request_stop": true,
+				"vehicle": null
+			},
+			{
+				"line": {
+					"id": 73,
+					"number": "532",
+					"type": "NIGHT",
+					"subtype": "NORMAL",
+					"vehicle_type": "BUS",
+					"on_demand": false,
+					"disruption": false,
+					"disruption_url": null
+				},
+				"trip": {
+					"service": "532-01",
+					"gtfs_id": "434938_N46",
+					"start_date": "2026-12-11",
+					"headsign": { "short": "Osiedle Bukowe", "long": "Osiedle Bukowe" },
+					"direction_id": 1,
+					"route_variant_number": 22,
+					"accessibility": "LOW_FLOOR",
+					"note": null
+				},
+				"departure_time": {
+					"scheduled": "2026-12-12T00:44:00.000000Z",
+					"estimated": "2026-12-12T00:44:00.000000Z",
+					"departing_now": false,
+					"real_time": true,
+					"canceled": false
+				},
+				"request_stop": true,
+				"vehicle": {
+					"id": 1431,
+					"number": "10907",
+					"model": "MAN NG363",
+					"low_floor": true,
+					"ticket_machine": null,
+					"stuck": false
+				}
+			},
+			{
+				"line": {
+					"id": 63,
+					"number": "522",
+					"type": "NIGHT",
+					"subtype": "NORMAL",
+					"vehicle_type": "BUS",
+					"on_demand": false,
+					"disruption": false,
+					"disruption_url": null
+				},
+				"trip": {
+					"service": "522-02",
+					"gtfs_id": "512431_N46",
+					"start_date": "2026-12-11",
+					"headsign": { "short": "D\u0105bie Osiedle", "long": "D\u0105bie Osiedle" },
+					"direction_id": 0,
+					"route_variant_number": 21,
+					"accessibility": "LOW_FLOOR",
+					"note": {
+						"pl": "Kurs tylko do p\u0119tli \u201eD\u0105bie Osiedle\u201d",
+						"en": "Journey to the \u2018D\u0105bie Osiedle\u2019 loop only",
+						"de": "Fahrt nur zur Kehrschleife \u201eD\u0105bie Osiedle\u201c",
+						"uk": "\u041a\u0443\u0440\u0441 \u0442\u0456\u043b\u044c\u043a\u0438 \u0434\u043e \u043a\u0456\u043d\u0446\u0435\u0432\u043e\u0457 \u0437\u0443\u043f\u0438\u043d\u043a\u0438 \u00abD\u0105bie Osiedle\u00bb"
+					}
+				},
+				"departure_time": {
+					"scheduled": "2026-12-12T00:54:00.000000Z",
+					"estimated": "2026-12-12T00:54:00.000000Z",
+					"departing_now": false,
+					"real_time": false,
+					"canceled": false
+				},
+				"request_stop": true,
+				"vehicle": null
+			},
+			{
+				"line": {
+					"id": 72,
+					"number": "531",
+					"type": "NIGHT",
+					"subtype": "NORMAL",
+					"vehicle_type": "BUS",
+					"on_demand": false,
+					"disruption": false,
+					"disruption_url": null
+				},
+				"trip": {
+					"service": "531-02",
+					"gtfs_id": "434989_N46",
+					"start_date": "2026-12-11",
+					"headsign": { "short": "Osiedle Bukowe", "long": "Osiedle Bukowe" },
+					"direction_id": 1,
+					"route_variant_number": 12,
+					"accessibility": "LOW_FLOOR",
+					"note": null
+				},
+				"departure_time": {
+					"scheduled": "2026-12-12T01:04:00.000000Z",
+					"estimated": "2026-12-12T01:04:00.000000Z",
+					"departing_now": false,
+					"real_time": false,
+					"canceled": false
+				},
+				"request_stop": true,
+				"vehicle": null
+			}
+		],
+		"messages": [],
+		"updated_at": "2026-12-11T22:54:31.741415Z"
+	}
+}
