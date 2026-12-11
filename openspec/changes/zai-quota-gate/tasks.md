@@ -15,7 +15,7 @@
       and `issue_check_result`). Each workflow's script, run with a fake `curl` printing each 1.1
       fixture, exits 1 with a notice at or over the limit and 0 otherwise or when unreadable, and
       agrees with `parseQuota`. Red: no workflow has the step
-- [ ] 2.2 Add the step and the `if:` to `issue-worker.md`, `pr-reviewer.md` and `ci-doctor.md`;
+- [x] 2.2 Add the step and the `if:` to `issue-worker.md`, `pr-reviewer.md` and `ci-doctor.md`;
       `gh aw compile` (v1.4.8); check that each lock has the step in `pre_activation` and the
       condition on `activation`
 
