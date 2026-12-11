@@ -53,9 +53,12 @@ and turns them into merged pull requests. The model is GLM on [z.ai](https://z.a
    first and never weaken one; no code checks that, the PR reviewer does.
 3. CI runs **Verify** on the PR.
 4. The **PR reviewer** reads the diff and leaves a review on the PR's head commit: approve,
-   request changes, or reject.
+   request changes, or reject. It is the only agent allowed to read PR diffs, which gh-aw hides
+   from agents on a public repo by default. Its reach is cut to reading this PR and its issue.
+   The gate asks it at most twice per head commit, then leaves the PR to the owner.
 5. The **Agent PR gate**, plain code in `scripts/agent-gate/`, looks at the facts and acts:
-   - it merges when Verify is green and the reviewer approved this head;
+   - it merges when Verify is green, the reviewer approved this head, and the PR closes exactly
+     one open issue labelled `agent` (as GitHub itself lists the issues a PR closes);
    - it updates the branch when `main` has moved on;
    - it closes the PR and sends the issue back to the issue-worker, with the reason as a comment,
      when Verify fails, the reviewer asks for changes, the PR conflicts with `main`, or it touches
@@ -63,7 +66,12 @@ and turns them into merged pull requests. The model is GLM on [z.ai](https://z.a
 6. The gate gives up when the reviewer rejects a PR, or when an issue's second PR is closed. The
    issue gets the label `agent-gave-up` and is closed with a summary: it is the owner's turn then.
 
-When CI fails on `main`, the **CI doctor** opens an issue labelled `agent`, and the loop starts.
+When CI fails on `main`, the **CI doctor** opens an issue labelled `ci` with the cause. It starts
+no agent: the owner reads it and adds `agent` if an agent should fix it.
+
+The rule behind all of this: code decides, AI proposes. Agents write code and text and give a
+verdict; code picks every target (which issue or PR an agent writes to, which commit a verdict is
+for) and every action.
 
 Who is who: PRs, issues and comments from agents come from the GitHub App
 `zditm-live-agents[bot]`; reviews come from `github-actions[bot]`. Agents never merge, and pull
