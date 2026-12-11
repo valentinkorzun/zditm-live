@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { forbiddenFiles } from './paths.ts';
+import { ALLOWED_PATHS, forbiddenFiles } from './paths.ts';
 
 describe('forbiddenFiles', () => {
 	test('allows files under the allowed paths', () => {
@@ -42,6 +42,17 @@ describe('forbiddenFiles', () => {
 			'package.json',
 			'AGENTS.md'
 		]);
+	});
+
+	// Skills and Claude settings are prompt text every agent obeys: owner-only (agent-coach design 1).
+	describe('.claude/ stays owner-only', () => {
+		test.each(['.claude/skills/x/SKILL.md', '.claude/settings.json'])('forbids %s', (file) => {
+			expect(forbiddenFiles([file])).toEqual([file]);
+		});
+
+		test('no allowed path starts with .claude', () => {
+			expect(ALLOWED_PATHS.filter((pattern) => pattern.startsWith('.claude'))).toEqual([]);
+		});
 	});
 
 	describe('path that is not in normal form', () => {
