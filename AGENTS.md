@@ -19,6 +19,13 @@ PWA for Szczecin buses and trams on the ZDiTM open API. Read before working:
   move faster than training data (SvelteKit 3, `@vite-pwa/sveltekit` v2, Vitest browser mode).
 - Deploy: every push to `main` is built and deployed by Cloudflare from `wrangler.jsonc`.
 
+## Agents
+
+- An agent PR may change only the paths in `scripts/agent-gate/paths.ts`; the gate sends back any other.
+- The Agent PR gate (`scripts/agent-gate/`, `.github/workflows/agent-pr-gate.yml`) merges agent PRs; agents never merge.
+- `.github/workflows/*.lock.yml` are generated from the `.md` beside them by `gh aw compile` (gh-aw v1.4.8);
+  never edit them by hand. CI fails when they don't match.
+
 ## Svelte MCP
 
 You are able to use the Svelte MCP server, where you have access to comprehensive Svelte 5 and SvelteKit documentation. Here's how to use the available tools effectively:

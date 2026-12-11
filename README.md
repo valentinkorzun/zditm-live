@@ -41,6 +41,32 @@ Component tests run in a real browser; install it once with `npx playwright inst
 Every push to `main` is built and deployed by Cloudflare (Workers Builds) using
 `wrangler.jsonc`; no credentials live in this repo or its CI.
 
+## Agents
+
+A small team of [gh-aw](https://github.com/github/gh-aw) agents on GitHub Actions takes issues
+and turns them into merged pull requests. The model is GLM on [z.ai](https://z.ai).
+
+1. The owner adds the label `agent` to an issue. That starts the **issue-worker**.
+2. The issue-worker writes the change, test first, and opens a PR with `Closes #N`. It may change
+   only `src/`, `messages/`, `tests/`, `project.inlang/settings.json` and `README.md`.
+3. CI runs **Verify** on the PR.
+4. The **PR reviewer** reads the diff and leaves a review on the PR's head commit: approve,
+   request changes, or reject.
+5. The **Agent PR gate**, plain code in `scripts/agent-gate/`, looks at the facts and acts:
+   - it merges when Verify is green and the reviewer approved this head;
+   - it updates the branch when `main` has moved on;
+   - it closes the PR and sends the issue back to the issue-worker, with the reason as a comment,
+     when Verify fails, the reviewer asks for changes, the PR conflicts with `main`, or it touches
+     a forbidden path.
+6. The gate gives up when the reviewer rejects a PR, or when an issue's second PR is closed. The
+   issue gets the label `agent-gave-up` and is closed with a summary: it is the owner's turn then.
+
+When CI fails on `main`, the **CI doctor** opens an issue labelled `agent`, and the loop starts.
+
+Who is who: PRs, issues and comments from agents come from the GitHub App
+`zditm-live-agents[bot]`; reviews come from `github-actions[bot]`. Agents never merge, and pull
+requests from people are left alone.
+
 ## How work happens here
 
 Changes are planned with [OpenSpec](https://github.com/Fission-AI/OpenSpec) before any code:
