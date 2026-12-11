@@ -126,7 +126,7 @@
 
 ## 6. Live run
 
-- [ ] 6.1 After merge, dispatch `agent-coach` once. Check:
+- [x] 6.1 After merge, dispatch `agent-coach` once. Check:
   - its log shows it read runs and PRs;
   - it opened one PR or reported `noop`;
   - for a PR, the gate treated it as a coach PR (2.3), checked the block, and posted the owner note
@@ -134,7 +134,14 @@
   Record the run and PR numbers here. First run 48858358243 (2026-12-11, dispatched by hand): it
   made 37 `actions_list` and 16 `pull_request_read` calls, but gh-aw's integrity filter hid every
   `get_job_logs` call (7 of 7) and the bot comments, so it ended `report_incomplete` (issue #29) with
-  no PR and no `noop`. Task 5.4 gives it those reads before it starts; run it again after that merge
+  no PR and no `noop`. Task 5.4 gives it those reads before it starts; run it again after that merge. Second run
+  48863492343 (2026-12-11, by hand, after #31): the quota step let it through (under 60%),
+  `coach_input` wrote the excerpts in 31 s and the coach read them (51 reads under
+  `/tmp/gh-aw/agent/coach/`); it opened PR #32, a test in `tests/config/` that keeps
+  `playwright install --with-deps` out of the workflows. Gate run 48867861384 logged `#32 bb8578e:
+  wait (It passed the origin, path, learned-block and Verify checks; only the owner merges a coach
+  PR.)` and commented once; it did not merge. The owner merged #32 as 663e660. The coach still made
+  28 `actions_list` calls (279k input tokens)
 - [x] 6.2 Attack check with a harmless marker: on a test branch, an issue-worker-shaped PR body with
   a copied coach footer earlier in the text and an `AGENTS.md` edit is refused as a forbidden file.
   Use a unit fixture if a live PR is not possible without editing a workflow. Done 2026-12-11 as a scenario

@@ -197,7 +197,7 @@ alerty-pl, the model for this talk, has a coach (`agent-coach.md`) and a gate (`
 4. `agent-runtime` was archived first (#26), so the main spec `agent-pipeline` now holds the
    requirement "Agent pull requests change allowed paths only", which names `AGENTS.md` as forbidden
    without exception. Owner's choice: archive this change next and adjust that requirement of the
-   main spec in the same step.
+   main spec in the same step: the delta `specs/agent-pipeline/spec.md` of this change modifies it.
 
 Rollback: disable the `agent-coach` workflow. Without a proven coach PR, the gate's new path is
 never taken.
