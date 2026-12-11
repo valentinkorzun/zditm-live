@@ -8,7 +8,7 @@
 
 ## 2. Quota step in the z.ai workflows (TDD)
 
-- [ ] 2.1 Guard and behaviour tests in `scripts/agent-gate/workflows.spec.ts`: every workflow that
+- [x] 2.1 Guard and behaviour tests in `scripts/agent-gate/workflows.spec.ts`: every workflow that
       imports `shared/zai.md` has a pre-activation step `zai_quota` whose script is the same in all
       of them except `LIMIT`, its `LIMIT` is `QUOTA_LIMITS[workflow]`, the key comes only through
       `env`, and its top-level `if:` requires `zai_quota_result == 'success'` (the issue-worker:

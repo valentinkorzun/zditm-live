@@ -1,5 +1,10 @@
-import { readdirSync, readFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { chmodSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { describe, expect, test } from 'vitest';
+import { parseQuota, QUOTA_LIMITS, resetTime, type QuotaWorkflow } from './quota.ts';
 
 /**
  * Guards over the agent workflows' frontmatter (design decision 13: write targets are set by
@@ -122,5 +127,132 @@ describe('agent workflows: write targets are set by code', () => {
 				.map((o) => `${file}: ${o.name}`)
 		);
 		expect(anyTarget).toEqual([]);
+	});
+});
+
+/** The gh-aw workflows that run on z.ai: they import the shared z.ai settings. */
+function zaiWorkflows(): string[] {
+	return workflowFiles().filter(
+		(file) =>
+			!file.startsWith('shared/') &&
+			/^\s*- shared\/zai\.md\s*$/m.test(readFileSync(new URL(file, DIR), 'utf8'))
+	);
+}
+
+type Step = { lines: string[]; env: Record<string, string>; run: string | null };
+
+/** The pre-activation step with this `id` under the frontmatter's `on.steps`, or null. */
+function onStep(file: string, id: string): Step | null {
+	const source = readFileSync(new URL(file, DIR), 'utf8');
+	const lines = (source.split(/^---$/m)[1] ?? '').split('\n');
+	const at = lines.findIndex((line) => new RegExp(`^ {6}id: ${id}\\s*$`).test(line));
+	if (at === -1) return null;
+	let start = at;
+	while (start > 0 && !/^ {4}- /.test(lines[start])) start--;
+	let end = at + 1;
+	while (end < lines.length && !/^ {4}- /.test(lines[end]) && !/^ {0,2}\S/.test(lines[end])) end++;
+	const step = lines.slice(start, end);
+	const env: Record<string, string> = {};
+	const envAt = step.findIndex((line) => /^ {6}env:\s*$/.test(line));
+	if (envAt !== -1) {
+		for (const line of step.slice(envAt + 1)) {
+			const m = line.match(/^ {8}([A-Z_]+):\s*(.*?)\s*$/);
+			if (!m) break;
+			env[m[1]] = m[2].replace(/^(['"])(.*)\1$/, '$2');
+		}
+	}
+	const runAt = step.findIndex((line) => /^ {6}run: \|\s*$/.test(line));
+	let body: string[] = [];
+	if (runAt !== -1) {
+		body = step.slice(runAt + 1);
+		while (body.length > 0 && !/^ {8}/.test(body[body.length - 1])) body.pop();
+	}
+	return { lines: step, env, run: runAt === -1 ? null : body.map((l) => l.slice(8)).join('\n') };
+}
+
+/** The frontmatter's top-level `if:` expression. */
+function topLevelIf(file: string): string {
+	const source = readFileSync(new URL(file, DIR), 'utf8');
+	const line = (source.split(/^---$/m)[1] ?? '').split('\n').find((l) => /^if:/.test(l));
+	return line?.replace(/^if:\s*/, '') ?? '';
+}
+
+const QUOTA_STEP_WORKFLOWS = ['ci-doctor.md', 'issue-worker.md', 'pr-reviewer.md'];
+
+describe('the z.ai quota step (change zai-quota-gate, decisions 1 to 3)', () => {
+	test('the z.ai workflows are the three agents', () => {
+		expect(zaiWorkflows()).toEqual(QUOTA_STEP_WORKFLOWS);
+	});
+
+	test.each(QUOTA_STEP_WORKFLOWS)(
+		'%s has the quota step with its own limit, the key only through env',
+		(file) => {
+			const step = onStep(file, 'zai_quota');
+			expect(step).not.toBeNull();
+			const workflow = file.replace(/\.md$/, '') as QuotaWorkflow;
+			expect(step?.env.LIMIT).toBe(String(QUOTA_LIMITS[workflow]));
+			expect(step?.env.ZAI_KEY).toBe('${{ secrets.ANTHROPIC_API_KEY }}');
+			expect(step?.lines.some((l) => /^ {6}continue-on-error: true\s*$/.test(l))).toBe(true);
+			expect(step?.run).not.toContain('${{');
+			expect(topLevelIf(file)).toContain(
+				"needs.pre_activation.outputs.zai_quota_result == 'success'"
+			);
+		}
+	);
+
+	test('the issue-worker runs only when the issue check and the quota step both pass', () => {
+		expect(topLevelIf('issue-worker.md')).toMatch(
+			/issue_check_result == 'success' && needs\.pre_activation\.outputs\.zai_quota_result == 'success'/
+		);
+	});
+
+	test('every quota step runs the same script', () => {
+		const scripts = new Set(zaiWorkflows().map((file) => onStep(file, 'zai_quota')?.run));
+		expect(scripts.size).toBe(1);
+	});
+
+	describe('the script, run with a fake curl, agrees with parseQuota', () => {
+		const fixtureDir = new URL('fixtures/zai-quota/', import.meta.url);
+		const fixtures = readdirSync(fixtureDir);
+		const bin = mkdtempSync(join(tmpdir(), 'zai-curl-'));
+		writeFileSync(join(bin, 'curl'), '#!/bin/sh\n[ -n "$FAIL" ] && exit 7\ncat "$FIXTURE"\n');
+		chmodSync(join(bin, 'curl'), 0o755);
+
+		const run = (file: string, fixture: string, fail = '') => {
+			const step = onStep(file, 'zai_quota');
+			return spawnSync('bash', ['-c', step?.run ?? 'exit 99'], {
+				encoding: 'utf8',
+				env: {
+					...process.env,
+					PATH: `${bin}:${process.env.PATH}`,
+					ZAI_KEY: 'test-key',
+					LIMIT: step?.env.LIMIT ?? '',
+					FIXTURE: fileURLToPath(new URL(fixture, fixtureDir)),
+					FAIL: fail
+				}
+			});
+		};
+
+		test.each(QUOTA_STEP_WORKFLOWS.flatMap((file) => fixtures.map((fixture) => [file, fixture])))(
+			'%s on %s',
+			(file, fixture) => {
+				const limit = QUOTA_LIMITS[file.replace(/\.md$/, '') as QuotaWorkflow];
+				const quota = parseQuota(readFileSync(new URL(fixture, fixtureDir), 'utf8'));
+				const skip = quota !== null && quota.percent >= limit;
+				const result = run(file, fixture);
+				expect(result.status, result.stderr).toBe(skip ? 1 : 0);
+				if (skip && quota) {
+					expect(result.stdout).toContain(
+						`::notice title=z.ai quota::5-hour quota ${quota.percent}% used, this agent stops at ${limit}%; resets at ${resetTime(quota)} UTC; run skipped`
+					);
+				}
+			}
+		);
+
+		test('a failed request lets the run go on', () => {
+			const result = run('issue-worker.md', 'under.json', 'yes');
+			expect(result.status).toBe(0);
+			expect(result.stdout).toContain('z.ai quota not read');
+		});
 	});
 });
