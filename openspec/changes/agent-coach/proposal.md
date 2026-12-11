@@ -38,10 +38,11 @@ AI proposes": the coach may only propose, and code bounds what its proposal can 
 
 ### Modified Capabilities
 
-None in `openspec/specs/`. The agent PR rules live in `agent-pipeline`, which is still in the active
-change `agent-runtime` and not yet accepted. Its requirement "Agent pull requests change allowed
-paths only" lists `AGENTS.md` as forbidden; this change adds one exception for proven coach PRs, in
-`agent-coach`. Design, Migration says how the two are reconciled when `agent-runtime` is archived.
+`agent-pipeline`, accepted in `openspec/specs/agent-pipeline/spec.md` since `agent-runtime` was
+archived (#26). Its requirement "Agent pull requests change allowed paths only" lists `AGENTS.md`
+as forbidden; this change adds one exception for proven coach PRs, written in `agent-coach`. When
+this change is archived, that requirement of the main spec is adjusted in the same step (Design,
+Migration 4).
 
 ## Impact
 

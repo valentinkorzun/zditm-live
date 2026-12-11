@@ -16,8 +16,8 @@
   - a "Learned rules" section with `<!-- learned:start -->` and `<!-- learned:end -->` and no rules,
     plus one sentence that the agent-coach keeps it within bounds the gate checks;
   - one line under Agents: skills live in `.claude/skills/` and only the owner changes them
-- [ ] 1.5 `npm run verify` exits 0; open the PR for group 1 alone. Verify part done: exit 0, 157 unit
-  and browser tests and 10 build tests; the PR is opened by the parent session
+- [x] 1.5 `npm run verify` exits 0; open the PR for group 1 alone. Verify part done: exit 0, 157 unit
+  and browser tests and 10 build tests. Done: PR #16, merged as c9f9561
 
 ## 2. Gate: prove a coach pull request (design 3)
 
@@ -85,16 +85,23 @@
 
 ## 5. Coach workflow (design 2)
 
-- [ ] 5.1 Red guards in `workflows.spec.ts`:
+- [x] 5.1 Red guards in `workflows.spec.ts`:
   - `agent-coach.md` has `create-pull-request.allowed-files` equal to `COACH_PATHS`;
   - its GitHub toolsets are read-only (no write toolsets);
   - it has no `submit-pull-request-review` and no `target: "*"`;
   - it has `schedule` and `workflow_dispatch` triggers;
   - its timeout is 25 minutes or less
-- [ ] 5.2 Write `.github/workflows/agent-coach.md` (frontmatter and prompt per design 2, the
+  Done: 15 red cases (the file did not exist), then green. The `allowed-files` guard sits beside the
+  issue-worker's in `allowed-files.spec.ts`; the z.ai quota guards now cover four agents (coach 60%);
+  also guarded: read-only token, `max: 1`, title prefix and labels, the bounds in the prompt
+- [x] 5.2 Write `.github/workflows/agent-coach.md` (frontmatter and prompt per design 2, the
   learned-block bounds stated in the prompt). Compile with `gh aw compile` (v1.4.8) and commit the
-  `.lock.yml`. 5.1 goes green
-- [ ] 5.3 `npm run verify` exits 0; the lock check in CI matches
+  `.lock.yml`. 5.1 goes green. Done: compiled with gh-aw v1.4.8. The lock showed that v1.4.8
+  protects `AGENTS.md`, so `protected-files` is `blocked` with the rooted exclusion `/AGENTS.md`.
+  Safe-update mode listed two secrets, `ANTHROPIC_API_KEY` and `AGENTS_APP_PRIVATE_KEY`, in the same
+  jobs as in the issue-worker's lock
+- [x] 5.3 `npm run verify` exits 0; the lock check in CI matches. Done: exit 0, 374 unit and browser
+  tests and 14 build tests; `gh aw compile --no-check-update` then `git diff --exit-code` is clean
 
 ## 6. Live run
 

@@ -163,13 +163,14 @@ alerty-pl, the model for this talk, has a coach (`agent-coach.md`) and a gate (`
 
 1. Ship decision 1 alone (skill, `AGENTS.md` block with no rules, two tests). It helps the next
    issue-worker run at once.
-2. Ship the gate changes (decisions 3 to 5) before the workflow, so the first coach PR meets a gate
-   that knows it.
-3. Ship the workflow; dispatch it once by hand and watch the gate.
-4. When `agent-runtime` is archived, the `agent-pipeline` requirement "Agent pull requests change
-   allowed paths only" names `AGENTS.md` as forbidden without exception. Owner's choice: archive
-   `agent-runtime` first, then archive this change and adjust that requirement of the main spec in
-   the same step.
+2. Ship the gate changes (decisions 3 to 5) no later than the workflow, so the first coach PR meets
+   a gate that knows it. The owner chose one PR for both (2026-12-11): the workflow runs only on
+   its schedule or by hand after the merge, and by then the gate code is on `main`.
+3. Dispatch the workflow once by hand and watch the gate.
+4. `agent-runtime` was archived first (#26), so the main spec `agent-pipeline` now holds the
+   requirement "Agent pull requests change allowed paths only", which names `AGENTS.md` as forbidden
+   without exception. Owner's choice: archive this change next and adjust that requirement of the
+   main spec in the same step.
 
 Rollback: disable the `agent-coach` workflow. Without a proven coach PR, the gate's new path is
 never taken.
