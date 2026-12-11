@@ -12,7 +12,7 @@
     paraglide folder, and the example files of design 1;
   - read `vite.config.ts`, `package.json` and the example specs first, so every claim matches them;
   - 1.1 goes green with it
-- [ ] 1.4 `AGENTS.md`:
+- [x] 1.4 `AGENTS.md`:
   - a "Learned rules" section with `<!-- learned:start -->` and `<!-- learned:end -->` and no rules,
     plus one sentence that the agent-coach keeps it within bounds the gate checks;
   - one line under Agents: skills live in `.claude/skills/` and only the owner changes them

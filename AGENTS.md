@@ -29,6 +29,16 @@ PWA for Szczecin buses and trams on the ZDiTM open API. Read before working:
   only the owner adds `agent`. Only the PR reviewer reads PR diffs (`min-integrity: none`).
 - `.github/workflows/*.lock.yml` are generated from the `.md` beside them by `gh aw compile` (gh-aw v1.4.8);
   never edit them by hand. CI fails when they don't match.
+- Skills live in `.claude/skills/` (testing: `zditm-testing`); only the owner changes them, and the
+  gate refuses an agent PR that touches `.claude/`.
+
+## Learned rules
+
+The agent-coach keeps this block from the agents' own runs; the gate checks its bounds (rules only
+inside the markers, at most 20, at most 3 changed per PR, each with its evidence in brackets).
+
+<!-- learned:start -->
+<!-- learned:end -->
 
 ## Svelte MCP
 
