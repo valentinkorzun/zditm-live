@@ -1,6 +1,167 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, test } from 'vitest';
-import { classifyRun } from './retry.ts';
+import {
+	classifyRun,
+	footerRunId,
+	pickRerun,
+	rerunCandidates,
+	type RawIssue,
+	type WorkerRun
+} from './retry.ts';
+
+describe('footerRunId: the run that opened an agent PR', () => {
+	test("reads the id from gh-aw's footer (PR #7)", () => {
+		const body =
+			'Adds Polish.\n\nCloses #6\n\n<!-- gh-aw-agentic-workflow: Issue worker, engine: claude, model: glm-5.4, id: 48690808015, workflow_id: issue-worker, run: https://github.com/valentinkorzun/zditm-live/actions/runs/48690808015 -->';
+		expect(footerRunId(body)).toBe(48690808015);
+	});
+
+	test('a body without the footer names no run', () => {
+		expect(footerRunId('Closes #6')).toBeNull();
+		expect(footerRunId(null)).toBeNull();
+	});
+});
+
+const issue = (number: number, created = '2026-12-11T10:00:00Z', labels = ['agent']): RawIssue => ({
+	number,
+	created_at: created,
+	labels: labels.map((name) => ({ name }))
+});
+
+const run = (id: number, issueNumber: number, over: Partial<WorkerRun> = {}): WorkerRun => ({
+	id,
+	display_title: `Issue worker #${issueNumber}`,
+	status: 'completed',
+	run_attempt: 1,
+	created_at: '2026-12-11T14:12:00Z',
+	...over
+});
+
+const resetAt = new Date('2026-12-11T19:45:00Z');
+
+describe('rerunCandidates: the newest run of each stuck agent issue', () => {
+	test('an open agent issue without an open PR: its newest run', () => {
+		const runs = [run(1, 14, { created_at: '2026-12-11T13:43:00Z' }), run(2, 14)];
+		expect(rerunCandidates({ issues: [issue(14)], openPrIssues: [], runs })).toEqual([
+			{ issue: 14, run: runs[1] }
+		]);
+	});
+
+	test('any worker run queued or in progress: no candidates at all', () => {
+		const runs = [run(2, 14), run(3, 15, { status: 'in_progress' })];
+		expect(rerunCandidates({ issues: [issue(14)], openPrIssues: [], runs })).toEqual([]);
+	});
+
+	test('an issue an open agent PR closes is not stuck', () => {
+		expect(
+			rerunCandidates({ issues: [issue(14)], openPrIssues: [14], runs: [run(2, 14)] })
+		).toEqual([]);
+	});
+
+	test('an issue without the label agent, or a pull request, is left alone', () => {
+		const pr = { ...issue(16), pull_request: {} };
+		const runs = [run(2, 15), run(3, 16)];
+		expect(
+			rerunCandidates({ issues: [issue(15, undefined, ['ci']), pr], openPrIssues: [], runs })
+		).toEqual([]);
+	});
+
+	test('a run on its third attempt is not re-run again', () => {
+		expect(
+			rerunCandidates({
+				issues: [issue(14)],
+				openPrIssues: [],
+				runs: [run(2, 14, { run_attempt: 3 })]
+			})
+		).toEqual([]);
+	});
+
+	test('an issue with no worker run has nothing to re-run', () => {
+		expect(rerunCandidates({ issues: [issue(14)], openPrIssues: [], runs: [] })).toEqual([]);
+	});
+
+	test('the oldest issue comes first', () => {
+		const runs = [run(2, 14), run(3, 9)];
+		const issues = [issue(14, '2026-12-11T12:00:00Z'), issue(9, '2026-12-10T12:00:00Z')];
+		expect(rerunCandidates({ issues, openPrIssues: [], runs }).map((c) => c.issue)).toEqual([
+			9, 14
+		]);
+	});
+});
+
+describe('pickRerun: one run per pass, only after the quota is back', () => {
+	const stuck = (outcome: 'quota-skipped' | 'zai-429' | 'other', id = 2, n = 14) => ({
+		issue: n,
+		run: run(id, n),
+		outcome
+	});
+
+	test('a run that died on 429, quota below the worker limit: re-run it', () => {
+		expect(
+			pickRerun({
+				candidates: [stuck('zai-429')],
+				footerRunIds: [],
+				quota: { percent: 10, resetAt }
+			})
+		).toEqual({
+			issue: 14,
+			runId: 2,
+			reason:
+				'Issue worker #14 (run 2, attempt 1) stopped on the z.ai quota (zai-429); the quota is 10% used.'
+		});
+	});
+
+	test('a quota-skipped run is re-run too', () => {
+		expect(
+			pickRerun({
+				candidates: [stuck('quota-skipped')],
+				footerRunIds: [],
+				quota: { percent: 79, resetAt }
+			})?.runId
+		).toBe(2);
+	});
+
+	test("the quota still at the worker's limit: nothing", () => {
+		expect(
+			pickRerun({
+				candidates: [stuck('zai-429')],
+				footerRunIds: [],
+				quota: { percent: 80, resetAt }
+			})
+		).toBeNull();
+	});
+
+	test('no quota reading: nothing', () => {
+		expect(pickRerun({ candidates: [stuck('zai-429')], footerRunIds: [], quota: null })).toBeNull();
+	});
+
+	test('a run that failed for another reason: nothing', () => {
+		expect(
+			pickRerun({ candidates: [stuck('other')], footerRunIds: [], quota: { percent: 10, resetAt } })
+		).toBeNull();
+	});
+
+	test('a run named in an agent PR footer already sent its PR: nothing', () => {
+		expect(
+			pickRerun({
+				candidates: [stuck('zai-429')],
+				footerRunIds: [2],
+				quota: { percent: 10, resetAt }
+			})
+		).toBeNull();
+	});
+
+	test('the first qualifying candidate wins, the rest wait for the next pass', () => {
+		const candidates = [
+			stuck('other', 1, 9),
+			stuck('quota-skipped', 2, 14),
+			stuck('zai-429', 3, 15)
+		];
+		expect(
+			pickRerun({ candidates, footerRunIds: [], quota: { percent: 10, resetAt } })?.issue
+		).toBe(14);
+	});
+});
 
 const log = (name: string) =>
 	readFileSync(new URL(`fixtures/worker-logs/${name}`, import.meta.url), 'utf8');

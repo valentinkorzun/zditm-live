@@ -36,7 +36,7 @@
 - [x] 4.2 `scripts/agent-gate/retry.ts`: `classifyRun` (quota-skipped, z.ai 429, other) from the
       agent job's conclusion, the pre-activation annotations and the agent log text; tests on real
       log lines from run 48799868941
-- [ ] 4.3 `pickRerun`: the spec's rule (open `agent` issue with no open agent PR, nothing queued or
+- [x] 4.3 `pickRerun`: the spec's rule (open `agent` issue with no open agent PR, nothing queued or
       in progress, newest run for the issue quota-skipped or 429, not named in a PR footer,
       `run_attempt` < 3, quota read and below the worker's limit; oldest issue first, one per pass).
       One test per condition, red first

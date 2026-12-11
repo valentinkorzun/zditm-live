@@ -2,6 +2,96 @@
  * Re-run of an issue-worker run that the z.ai quota stopped (change zai-quota-gate, decision 6).
  * Pure functions over what GitHub reports; run.ts reads the facts and makes the call.
  */
+import { QUOTA_LIMITS, type Quota } from './quota.ts';
+
+/** GitHub's own attempt count caps the re-runs: the first run and two more. */
+export const MAX_RUN_ATTEMPTS = 3;
+
+/** An issue as `GET issues?state=open&labels=agent` lists it; pull requests carry `pull_request`. */
+export type RawIssue = {
+	number: number;
+	created_at: string;
+	labels: { name: string }[];
+	pull_request?: unknown;
+};
+
+/** An issue-worker run as `GET actions/workflows/issue-worker.lock.yml/runs` lists it. */
+export type WorkerRun = {
+	id: number;
+	/** The run name: `Issue worker #<issue>` (issue-worker.md `run-name`). */
+	display_title: string;
+	status: string;
+	run_attempt: number;
+	created_at: string;
+};
+
+export type Candidate = { issue: number; run: WorkerRun };
+
+/** The issue number in a worker run's name, or null for runs from before the run name. */
+export function issueOfRun(run: WorkerRun): number | null {
+	const match = /^Issue worker #(\d+)$/.exec(run.display_title);
+	return match ? Number(match[1]) : null;
+}
+
+/**
+ * The run id in the gh-aw footer of an agent PR body (`<!-- gh-aw-agentic-workflow: … id: N, …`),
+ * the last one when there are several, or null. Used only to leave a run that sent a PR alone, so
+ * a forged footer can at most stop a re-run.
+ */
+export function footerRunId(body: string | null): number | null {
+	const ids = [...(body ?? '').matchAll(/<!-- gh-aw-agentic-workflow:[^>]*?\bid: (\d+),/g)];
+	return ids.length > 0 ? Number(ids[ids.length - 1][1]) : null;
+}
+
+/**
+ * The newest worker run of each open `agent` issue that no open agent PR closes, oldest issue
+ * first. None while any worker run is queued or in progress: that run may be the issue's next try.
+ * A run on its last attempt is left out.
+ */
+export function rerunCandidates(input: {
+	issues: readonly RawIssue[];
+	/** Issues that open agent PRs close (GitHub's closing references). */
+	openPrIssues: readonly number[];
+	runs: readonly WorkerRun[];
+}): Candidate[] {
+	if (input.runs.some((r) => r.status !== 'completed')) return [];
+	const candidates: Candidate[] = [];
+	const issues = input.issues
+		.filter((i) => i.pull_request === undefined && i.labels.some((l) => l.name === 'agent'))
+		.filter((i) => !input.openPrIssues.includes(i.number))
+		.toSorted((a, b) => Date.parse(a.created_at) - Date.parse(b.created_at));
+	for (const { number } of issues) {
+		const newest = input.runs
+			.filter((r) => issueOfRun(r) === number)
+			.toSorted((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at))[0];
+		if (newest && newest.run_attempt < MAX_RUN_ATTEMPTS)
+			candidates.push({ issue: number, run: newest });
+	}
+	return candidates;
+}
+
+/**
+ * The one run to re-run this pass, or null: the first candidate the quota stopped that sent no PR,
+ * once the gate reads the quota below the worker's limit (design decision 6).
+ */
+export function pickRerun(input: {
+	candidates: readonly (Candidate & { outcome: RunOutcome })[];
+	/** Run ids named in agent PR footers (`gh-aw-agentic-workflow … id: N`): they sent a PR. */
+	footerRunIds: readonly number[];
+	quota: Quota | null;
+}): { issue: number; runId: number; reason: string } | null {
+	const { quota } = input;
+	if (quota === null || quota.percent >= QUOTA_LIMITS['issue-worker']) return null;
+	for (const c of input.candidates) {
+		if (c.outcome === 'other' || input.footerRunIds.includes(c.run.id)) continue;
+		return {
+			issue: c.issue,
+			runId: c.run.id,
+			reason: `${c.run.display_title} (run ${c.run.id}, attempt ${c.run.run_attempt}) stopped on the z.ai quota (${c.outcome}); the quota is ${quota.percent}% used.`
+		};
+	}
+	return null;
+}
 
 /** A check annotation of the run's pre-activation job (`GET check-runs/{id}/annotations`). */
 export type Notice = { title: string; message: string };
