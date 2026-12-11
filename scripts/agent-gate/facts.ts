@@ -1,5 +1,7 @@
+import { COACH_WORKFLOW, isCoachRun, workflowOfBody, type RawActionsRun } from './coach.ts';
 import { isAgentPr, type PrFacts } from './decide.ts';
-import { GATE_LOGIN, isNeedsOwner, isReviewDispatched } from './markers.ts';
+import { learnedBlockProblem } from './learned.ts';
+import { GATE_LOGIN, isCoachWaits, isNeedsOwner, isReviewDispatched } from './markers.ts';
 import { resumeAt, type Notice } from './retry.ts';
 import { verdictFor, verdictReview, type Review } from './verdict.ts';
 
@@ -95,6 +97,16 @@ export type Raw = {
 	 * notices; run.ts classifies only the runs `gateReviewerRuns` picks (zai-quota-gate 5).
 	 */
 	quotaSkips: { runId: number; notices: Notice[] }[];
+	/**
+	 * The Actions run the PR's gh-aw footer names, read by run.ts only when that footer says
+	 * agent-coach (change agent-coach, design 3b); `run` is null when GitHub has no such run.
+	 */
+	coachRun?: { repo: string; run: RawActionsRun };
+	/**
+	 * AGENTS.md at the PR's merge base and at its head (contents API; null when the file is not
+	 * there), read by run.ts only for a coach PR that changes it (change agent-coach, design 4).
+	 */
+	agentsMd?: { base: string | null; head: string | null };
 };
 
 /** The run name pr-reviewer.md gives a dispatch for `pr` and `head`; workflows.spec.ts pins it. */
@@ -307,6 +319,36 @@ function reviewAskedAt(comments: readonly RawComment[], head: string): number | 
 	return times.length === 0 ? null : Math.max(...times);
 }
 
+/**
+ * Whether the PR came from the agent-coach (change agent-coach, design 3): its gh-aw footer names
+ * agent-coach, and the run read for that footer is the footer's own run of the coach's lock file
+ * in this repository. Anything missing means no.
+ */
+function isCoachPr(raw: Raw): boolean {
+	const footer = workflowOfBody(raw.pr.body);
+	if (footer?.workflow !== COACH_WORKFLOW || raw.coachRun === undefined) return false;
+	const { run, repo } = raw.coachRun;
+	return run?.id === footer.runId && isCoachRun(run, repo);
+}
+
+/** The file a coach PR may change only inside its learned block. */
+export const AGENTS_MD = 'AGENTS.md';
+
+/**
+ * Why a coach PR's AGENTS.md edit is out of bounds (change agent-coach, design 4), or ''. Only a
+ * proven coach PR that changes AGENTS.md is checked here; for any other PR the file is forbidden.
+ * A file that was not read, or is missing on either side, is a reason, never a pass.
+ */
+function learnedProblemOf(raw: Raw, coach: boolean, files: readonly string[]): string {
+	if (!coach || !files.includes(AGENTS_MD)) return '';
+	if (raw.agentsMd === undefined) return 'AGENTS.md could not be read at the base and the head.';
+	const { base, head } = raw.agentsMd;
+	if (base === null || head === null) {
+		return `AGENTS.md is missing on the ${base === null ? 'base' : 'head'}.`;
+	}
+	return learnedBlockProblem(base, head);
+}
+
 /** What the gate knows about one agent PR, from the REST responses for its current head. */
 export function gatherFacts(raw: Raw, now: Date = new Date()): Gathered {
 	const { pr } = raw;
@@ -327,15 +369,17 @@ export function gatherFacts(raw: Raw, now: Date = new Date()): Gathered {
 	const markers = gateNotes.filter((b) => isReviewDispatched(b, head)).length;
 	const { tries, hold, lastSkipped } = reviewTriesOf(raw, markers, now);
 	const earlierAttempts = issue === null ? [] : earlierAttemptsOf(raw.closedPrs, issue, pr.number);
+	const files = raw.files.flatMap((f) =>
+		f.previous_filename ? [f.filename, f.previous_filename] : [f.filename]
+	);
+	const coach = isCoachPr(raw);
 	return {
 		kind: 'facts',
 		issue,
 		earlierAttempts,
 		lastReviewSkipped: lastSkipped,
 		facts: {
-			files: raw.files.flatMap((f) =>
-				f.previous_filename ? [f.filename, f.previous_filename] : [f.filename]
-			),
+			files,
 			...verifyOf(raw.checkRuns),
 			behindMain: raw.behindBy > 0,
 			conflicts: pr.mergeable === false,
@@ -350,8 +394,10 @@ export function gatherFacts(raw: Raw, now: Date = new Date()): Gathered {
 			closedAttempts: earlierAttempts.length,
 			issueProblem: problem,
 			reviewTries: tries,
-			ownerNotified: gateNotes.some((b) => isNeedsOwner(b, head)),
-			quotaHold: hold
+			ownerNotified: gateNotes.some((b) => isNeedsOwner(b, head) || isCoachWaits(b, head)),
+			quotaHold: hold,
+			coach,
+			learnedProblem: learnedProblemOf(raw, coach, files)
 		}
 	};
 }

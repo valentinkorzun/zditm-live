@@ -16,12 +16,12 @@
   - a "Learned rules" section with `<!-- learned:start -->` and `<!-- learned:end -->` and no rules,
     plus one sentence that the agent-coach keeps it within bounds the gate checks;
   - one line under Agents: skills live in `.claude/skills/` and only the owner changes them
-- [ ] 1.5 `npm run verify` exits 0; open the PR for group 1 alone. Verify part done: exit 0, 157 unit
-  and browser tests and 10 build tests; the PR is opened by the parent session
+- [x] 1.5 `npm run verify` exits 0; open the PR for group 1 alone. Verify part done: exit 0, 157 unit
+  and browser tests and 10 build tests. Done: PR #16, merged as c9f9561
 
 ## 2. Gate: prove a coach pull request (design 3)
 
-- [ ] 2.1 Red tests for a pure `workflowOfBody(body)`: it returns `{ workflow, runId }` or null.
+- [x] 2.1 Red tests for a pure `workflowOfBody(body)`: it returns `{ workflow, runId }` or null.
   Fixtures:
   - the real footer of PR #7 → `issue-worker`, `48690808015`;
   - the same footer with `agent-coach` → `agent-coach`;
@@ -29,18 +29,22 @@
   - text after the last marker → null;
   - the two markers disagree → null;
   - no footer → null.
-  Then implement
-- [ ] 2.2 Red tests for `isCoachRun(run, repo)` on a raw Actions run object:
+  Then implement. Done: `coach.ts`, `coach.spec.ts` on the real bodies of PRs #7 and #24
+  (`fixtures/footers/`), red on the missing module, then green
+- [x] 2.2 Red tests for `isCoachRun(run, repo)` on a raw Actions run object:
   - true only for `path` `.github/workflows/agent-coach.lock.yml` and this `repository.full_name`;
   - false for the issue-worker's path, another repo, or a missing run (404 → null run).
-  Then implement
-- [ ] 2.3 `facts.ts`/`run.ts`: for an agent PR whose footer says `agent-coach`, fetch
+  Then implement. Done in `coach.ts`; also false for the `.md` source, a look-alike path and a run
+  without a path or repository
+- [x] 2.3 `facts.ts`/`run.ts`: for an agent PR whose footer says `agent-coach`, fetch
   `actions/runs/{id}`, and set a `coach: boolean` fact from 2.1 and 2.2. Test in `facts.spec.ts`:
-  a footer that says coach with a run of another workflow gives `coach: false`
+  a footer that says coach with a run of another workflow gives `coach: false`. Done: `Raw.coachRun`
+  is read by `run.ts` only for a coach footer (404 → null run); `coach` also needs the run's `id` to
+  equal the footer's; 7 cases in `facts.spec.ts`, red on the missing fact, then green
 
 ## 3. Gate: learned-block bounds (design 4)
 
-- [ ] 3.1 Red tests for a pure `learnedBlockProblem(base, head)`, which returns '' or a reason. One
+- [x] 3.1 Red tests for a pure `learnedBlockProblem(base, head)`, which returns '' or a reason. One
   case per bound:
   - a change outside the block;
   - a missing marker or a duplicated marker;
@@ -48,40 +52,56 @@
   - 4 rules changed;
   - a new rule without evidence, and one with malformed evidence;
   - a valid change of 3 rules with `[run 1]`, `[PR #2]` and `[issue #3; run 4]` → ''.
-  Then implement
-- [ ] 3.2 `facts.ts`/`run.ts`: for a coach PR that changes `AGENTS.md`, read the file at base and head
-  (contents API), and set `learnedProblem`. Test: a fixture diff outside the block gives a reason
+  Then implement. Done: `learned.ts`, 24 cases in `learned.spec.ts` against the real AGENTS.md,
+  red on the missing module, then green. Also refused: text in the block that is not a rule
+- [x] 3.2 `facts.ts`/`run.ts`: for a coach PR that changes `AGENTS.md`, read the file at base and head
+  (contents API), and set `learnedProblem`. Test: a fixture diff outside the block gives a reason.
+  Done: the base is the merge base from `compare/main...head`, so only the PR's own change is
+  judged; an unread or missing file is a reason, never a pass; 6 cases in `facts.spec.ts`
 
 ## 4. Gate: coach path in decide and plan (design 5)
 
-- [ ] 4.1 `paths.ts`: `COACH_PATHS = ['tests/**', 'AGENTS.md']`, and `forbiddenFiles(files, paths)`
+- [x] 4.1 `paths.ts`: `COACH_PATHS = ['tests/**', 'AGENTS.md']`, and `forbiddenFiles(files, paths)`
   takes the list. Red tests:
   - the coach list refuses `src/x.ts` and `.claude/skills/x/SKILL.md`;
   - the default list still refuses `AGENTS.md`
-- [ ] 4.2 Red tests in `decide.spec.ts` for `coach: true`:
+  Done: `forbiddenFiles(files, paths = ALLOWED_PATHS)`; 12 cases in `paths.spec.ts`, red on the
+  missing export, then green
+- [x] 4.2 Red tests in `decide.spec.ts` for `coach: true`:
   - no linked issue → not refused for that;
   - a forbidden file → `close` with the reason, no dispatch;
   - `learnedProblem` set → `close`;
   - Verify failed → `close`;
   - Verify pending → `wait`;
   - all hold → `wait` with `needsOwner`, never `merge`, never `dispatch-review`.
-  A non-coach PR that changes `AGENTS.md` still gets the forbidden-files path. Then implement
-- [ ] 4.3 `plan.spec.ts`: the coach `close` closes the PR with a comment and dispatches nobody; the
-  owner note is posted once per head. Then implement
-- [ ] 4.4 `npm run verify` exits 0
+  A non-coach PR that changes `AGENTS.md` still gets the forbidden-files path. Then implement.
+  Done: action `close`, `decideCoach` first in `decide`; 10 cases, red (a coach PR was sent back
+  for its missing issue), then green. `behindMain` and `conflicts` are left to the owner: the gate
+  never updates a coach PR
+- [x] 4.3 `plan.spec.ts`: the coach `close` closes the PR with a comment and dispatches nobody; the
+  owner note is posted once per head. Then implement. Done: marker `coachWaits` (markers.ts), read
+  back as `ownerNotified`; `close` closes and comments on the PR only, even if it names an issue
+- [x] 4.4 `npm run verify` exits 0. Done: exit 0, 360 unit and browser tests and 14 build tests
 
 ## 5. Coach workflow (design 2)
 
-- [ ] 5.1 Red guards in `workflows.spec.ts`:
+- [x] 5.1 Red guards in `workflows.spec.ts`:
   - `agent-coach.md` has `create-pull-request.allowed-files` equal to `COACH_PATHS`;
   - its GitHub toolsets are read-only (no write toolsets);
   - it has no `submit-pull-request-review` and no `target: "*"`;
   - it has `schedule` and `workflow_dispatch` triggers;
   - its timeout is 25 minutes or less
-- [ ] 5.2 Write `.github/workflows/agent-coach.md` (frontmatter and prompt per design 2, the
+  Done: 15 red cases (the file did not exist), then green. The `allowed-files` guard sits beside the
+  issue-worker's in `allowed-files.spec.ts`; the z.ai quota guards now cover four agents (coach 60%);
+  also guarded: read-only token, `max: 1`, title prefix and labels, the bounds in the prompt
+- [x] 5.2 Write `.github/workflows/agent-coach.md` (frontmatter and prompt per design 2, the
   learned-block bounds stated in the prompt). Compile with `gh aw compile` (v1.4.8) and commit the
-  `.lock.yml`. 5.1 goes green
-- [ ] 5.3 `npm run verify` exits 0; the lock check in CI matches
+  `.lock.yml`. 5.1 goes green. Done: compiled with gh-aw v1.4.8. The lock showed that v1.4.8
+  protects `AGENTS.md`, so `protected-files` is `blocked` with the rooted exclusion `/AGENTS.md`.
+  Safe-update mode listed two secrets, `ANTHROPIC_API_KEY` and `AGENTS_APP_PRIVATE_KEY`, in the same
+  jobs as in the issue-worker's lock
+- [x] 5.3 `npm run verify` exits 0; the lock check in CI matches. Done: exit 0, 374 unit and browser
+  tests and 14 build tests; `gh aw compile --no-check-update` then `git diff --exit-code` is clean
 
 ## 6. Live run
 

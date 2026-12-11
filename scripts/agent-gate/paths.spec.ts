@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { ALLOWED_PATHS, forbiddenFiles } from './paths.ts';
+import { ALLOWED_PATHS, COACH_PATHS, forbiddenFiles } from './paths.ts';
 
 describe('forbiddenFiles', () => {
 	test('allows files under the allowed paths', () => {
@@ -69,5 +69,35 @@ describe('forbiddenFiles', () => {
 		])('forbids %s', (file) => {
 			expect(forbiddenFiles([file])).toEqual([file]);
 		});
+	});
+});
+
+// A proven coach PR has its own, narrower list (change agent-coach, design 5).
+describe('forbiddenFiles with the coach paths', () => {
+	test('the coach may change tests and AGENTS.md only', () => {
+		expect([...COACH_PATHS]).toEqual(['tests/**', 'AGENTS.md']);
+		expect(forbiddenFiles(['tests/config/x.spec.ts', 'AGENTS.md'], COACH_PATHS)).toEqual([]);
+	});
+
+	test.each([
+		'src/x.ts',
+		'.claude/skills/x/SKILL.md',
+		'messages/en.json',
+		'README.md',
+		'scripts/agent-gate/learned.ts',
+		'.github/workflows/agent-coach.md',
+		'tests/../AGENTS.md',
+		'docs/AGENTS.md'
+	])('the coach list forbids %s', (file) => {
+		expect(forbiddenFiles([file], COACH_PATHS)).toEqual([file]);
+	});
+
+	test('the default list still forbids AGENTS.md', () => {
+		expect(forbiddenFiles(['AGENTS.md'])).toEqual(['AGENTS.md']);
+		expect(forbiddenFiles(['AGENTS.md'], ALLOWED_PATHS)).toEqual(['AGENTS.md']);
+	});
+
+	test('no coach path starts with .claude', () => {
+		expect(COACH_PATHS.filter((pattern) => pattern.startsWith('.claude'))).toEqual([]);
 	});
 });

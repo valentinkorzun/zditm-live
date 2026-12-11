@@ -120,7 +120,8 @@ alerty-pl, the model for this talk, has a coach (`agent-coach.md`) and a gate (`
        head;
      - at most 20 rules in the head block;
      - at most 3 rules added, changed or removed, counted as the symmetric difference of the base
-       and head rule sets (the owner chose to let the coach change and remove rules, not only add:
+       and head rule sets, so a changed rule counts twice (rules carry no id, and pairing an old text
+       with a new one would let "remove one rule, add another" pass as one edit) (the owner chose to let the coach change and remove rules, not only add:
        the owner merges every coach PR, and without removal the block would fill up at 20);
      - every added or changed rule ends with bracketed evidence, matching
        `\[(?:run \d+|PR #\d+|issue #\d+)(?:[,;] (?:run \d+|PR #\d+|issue #\d+))*\]$`.
@@ -163,13 +164,14 @@ alerty-pl, the model for this talk, has a coach (`agent-coach.md`) and a gate (`
 
 1. Ship decision 1 alone (skill, `AGENTS.md` block with no rules, two tests). It helps the next
    issue-worker run at once.
-2. Ship the gate changes (decisions 3 to 5) before the workflow, so the first coach PR meets a gate
-   that knows it.
-3. Ship the workflow; dispatch it once by hand and watch the gate.
-4. When `agent-runtime` is archived, the `agent-pipeline` requirement "Agent pull requests change
-   allowed paths only" names `AGENTS.md` as forbidden without exception. Owner's choice: archive
-   `agent-runtime` first, then archive this change and adjust that requirement of the main spec in
-   the same step.
+2. Ship the gate changes (decisions 3 to 5) no later than the workflow, so the first coach PR meets
+   a gate that knows it. The owner chose one PR for both (2026-12-11): the workflow runs only on
+   its schedule or by hand after the merge, and by then the gate code is on `main`.
+3. Dispatch the workflow once by hand and watch the gate.
+4. `agent-runtime` was archived first (#26), so the main spec `agent-pipeline` now holds the
+   requirement "Agent pull requests change allowed paths only", which names `AGENTS.md` as forbidden
+   without exception. Owner's choice: archive this change next and adjust that requirement of the
+   main spec in the same step.
 
 Rollback: disable the `agent-coach` workflow. Without a proven coach PR, the gate's new path is
 never taken.

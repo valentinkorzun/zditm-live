@@ -35,7 +35,7 @@ export function prStep(raw: Raw, now: Date): PrStep {
 	}
 	const action = decide(gathered.facts);
 	const { issue, earlierAttempts, lastReviewSkipped } = gathered;
-	const { reviewTries, ownerNotified } = gathered.facts;
+	const { reviewTries, ownerNotified, coach } = gathered.facts;
 	const calls = plan(action, {
 		pr: number,
 		head,
@@ -43,7 +43,8 @@ export function prStep(raw: Raw, now: Date): PrStep {
 		earlierAttempts,
 		reviewTries,
 		ownerNotified,
-		previousSkipped: lastReviewSkipped
+		previousSkipped: lastReviewSkipped,
+		coach
 	});
 	const why = 'reason' in action ? ` (${action.reason})` : '';
 	return { line: `#${number} ${short}: ${action.kind}${why}`, action, calls };
