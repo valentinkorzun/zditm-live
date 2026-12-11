@@ -47,7 +47,7 @@
 
 ## 5. Verify
 
-- [ ] 5.1 `npm run verify` exits 0; the lock files match `gh aw compile`
+- [x] 5.1 `npm run verify` exits 0; the lock files match `gh aw compile`
 - [ ] 5.2 Live, after merge (the owner's): in the next quota hole, a skipped run shows the notice,
       the gate waits for the reviewer instead of dispatching, and a lost worker run is re-run after
       the reset
