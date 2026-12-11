@@ -111,6 +111,14 @@
   - for a PR, the gate treated it as a coach PR (2.3), checked the block, and posted the owner note
     without merging.
   Record the run and PR numbers here
-- [ ] 6.2 Attack check with a harmless marker: on a test branch, an issue-worker-shaped PR body with
+- [x] 6.2 Attack check with a harmless marker: on a test branch, an issue-worker-shaped PR body with
   a copied coach footer earlier in the text and an `AGENTS.md` edit is refused as a forbidden file.
-  Use a unit fixture if a live PR is not possible without editing a workflow
+  Use a unit fixture if a live PR is not possible without editing a workflow. Done 2026-12-11 as a scenario
+  fixture (`scripts/agent-gate/fixtures/scenarios/coach-forged-footer.json`): a live PR is not
+  possible, since the gate takes only PRs the App opened and only a workflow run can open one. PR
+  #24's real body with a harmless marker and its footer copied and renamed to agent-coach, inserted
+  before gh-aw's own footer; it edits `AGENTS.md`, Verify is green and the issue is valid. Both
+  steps (no coach run read, and the worst case where a real coach run with the copied id is read)
+  give send-back "It changes files agents may not change: AGENTS.md", close the PR and re-dispatch
+  the worker. Mutation check: with `workflowOfBody` trusting the first footer, the worst-case step
+  turned red (the gate took the coach path and closed instead), so the fixture tests the proof
