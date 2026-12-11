@@ -29,7 +29,7 @@
 - [x] 3.11 Wake race (design 16): a PR reviewer run counts as running only until its verdict jobs are done (`agent`, `detection`, `safe_outputs` completed, or `wake_gate` started), read from `GET actions/runs/{id}/jobs` for unfinished runs; the same rule for the quota-skip count and the refused-reviewer check; the PR #19 scenario of 3.12 red first
 - [x] 3.12 Scenario replay (design 17): a harness over `scripts/agent-gate/fixtures/scenarios/*.json` replays recorded timelines through the composition run.ts uses and asserts each step's action and writes; scenarios PR #7 (moved approval), PR #17 (Verify fails, send-back), PR #19 (timeout without verdict and the wake race), worker run 48799868941 (429, re-run after reset plus margin); each past bug shown red on the code that had it
 - [x] 3.13 Diff before the agent (design 18): `pr-reviewer.md` step writes `pr.json`, `pr.diff`, `files.txt` (or `head-moved.txt`) under `/tmp/gh-aw/agent/review/` from the dispatched PR and head, inputs only through `env`; the prompt reads them first as data; tools and integrity unchanged; guard tests first
-- [ ] 3.14 Reviewer guide (design 19): owner-only skill `.claude/skills/zditm-review/SKILL.md`, short, real paths (checked by `tests/config/skills.spec.ts`); the reviewer prompt points to it
+- [x] 3.14 Reviewer guide (design 19): owner-only skill `.claude/skills/zditm-review/SKILL.md`, short, real paths (checked by `tests/config/skills.spec.ts`); the reviewer prompt points to it
 - [ ] 3.15 Thinking and timeout (design 20): record what was checked and what was not; change no engine setting that cannot be verified; the reviewer's timeout is the owner's decision
 
 ## 4. Agents

@@ -168,11 +168,13 @@ Read:
    - `pr.diff`: the full diff of this commit against the base branch.
 
    If these files are missing, read the same with `pull_request_read` instead.
+
 2. With `issue_read`: the issue the PR closes (from `pr.json`), with its comments.
 3. From the checkout of `main` (`cat`, `grep`, `find`): `AGENTS.md` and the accepted specs in
    `openspec/specs/` that the change touches.
 
-Judge:
+Judge, with the guide `.claude/skills/zditm-review/SKILL.md` in the checkout (where specs, messages
+and tests live in this repository):
 
 - Does the change do what the issue asks, and nothing beyond it?
 - Do all requirements in `openspec/specs/` still hold? Is UI text in `messages/`, not in components?

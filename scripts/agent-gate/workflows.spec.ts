@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, test } from 'vitest';
 import { parseQuota, QUOTA_LIMITS, resetTime, type QuotaWorkflow } from './quota.ts';
 import { reviewerRunName } from './facts.ts';
+import { forbiddenFiles } from './paths.ts';
 import { resetFromNotice } from './retry.ts';
 
 /**
@@ -437,5 +438,17 @@ describe('the reviewer gets the diff before its agent starts (agent-runtime desi
 			expect(result.status).not.toBe(0);
 			expect(has('pr.diff')).toBe(false);
 		});
+	});
+});
+
+describe('the reviewer has its own guide (agent-runtime design 19)', () => {
+	const SKILL = '.claude/skills/zditm-review/SKILL.md';
+
+	test('the reviewer prompt points to the guide, which exists and is not an agent path', () => {
+		const prompt = readFileSync(new URL('pr-reviewer.md', DIR), 'utf8').split(/^---$/m)[2] ?? '';
+		expect(prompt).toContain(`\`${SKILL}\``);
+		const skill = readFileSync(new URL(`../../${SKILL}`, import.meta.url), 'utf8');
+		expect(skill).toMatch(/^---\nname: zditm-review\ndescription: .+\n---\n/);
+		expect(forbiddenFiles([SKILL])).toEqual([SKILL]);
 	});
 });
