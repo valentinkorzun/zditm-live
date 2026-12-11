@@ -3,7 +3,7 @@ import ts from 'typescript';
 import { describe, expect, it } from 'vitest';
 
 type Route = { pattern: string; custom_domain?: boolean; previews_enabled?: boolean };
-type WranglerConfig = { previews?: unknown; routes?: Route[] };
+type WranglerConfig = { previews?: unknown; preview_urls?: boolean; routes?: Route[] };
 
 // wrangler.jsonc has comments; TypeScript's tsconfig reader parses JSONC and is already a dependency.
 function readWranglerConfig(): WranglerConfig {
@@ -23,6 +23,10 @@ describe('wrangler.jsonc (deployment spec)', () => {
 	it('has a previews block, so Workers Builds can deploy each pull request branch as a Preview', () => {
 		expect(config.previews).toBeTypeOf('object');
 		expect(config.previews).not.toBeNull();
+	});
+
+	it('turns on workers.dev Preview URLs, so a pull request links its Preview', () => {
+		expect(config.preview_urls).toBe(true);
 	});
 
 	it('keeps every route production-only: no route serves Previews', () => {

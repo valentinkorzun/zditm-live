@@ -6,5 +6,5 @@
 
 ## 2. Proof on the pull request
 
-- [ ] 2.1 Open the PR: the Cloudflare check passes and links a Preview URL; the URL serves the branch build (if no URL appears, set `preview_urls: true` and note it here)
+- [ ] 2.1 Open the PR: the Cloudflare check passes and links a Preview URL; the URL serves the branch build. First push built green with "No Preview URL" (workers.dev previews off, custom domain production-only), so `preview_urls: true` was added with a test
 - [ ] 2.2 The production domain still serves `main` (`curl -sI` before and after); merge with Verify green

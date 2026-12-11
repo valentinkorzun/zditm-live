@@ -8,6 +8,8 @@
 	},
 	// Workers Builds runs `wrangler preview` for non-main branches; it needs this block (empty is enough).
 	"previews": {},
+	// A Preview gets a workers.dev URL only with this on; the custom domain below stays production-only.
+	"preview_urls": true,
 	// `wrangler deploy` attaches the domain: DNS record and certificate, no dashboard step.
 	"routes": [{ "pattern": "zditm-live.valentynkorzun.dev", "custom_domain": true }]
 }
