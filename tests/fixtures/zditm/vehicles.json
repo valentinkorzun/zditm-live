@@ -1,0 +1,599 @@
+{
+	"data": [
+		{
+			"line": { "id": 49, "number": "103", "type": "DAY", "subtype": "NORMAL" },
+			"vehicle": {
+				"id": 104,
+				"type": "BUS",
+				"number": "3604",
+				"model": "MAN NL283",
+				"low_floor": true,
+				"ticket_machine": { "cards": true, "coins": false },
+				"passenger_counter": false,
+				"operator": "SPPK"
+			},
+			"trip": {
+				"service": "103-02",
+				"gtfs_id": "481068_POWS",
+				"start_date": "2026-12-11",
+				"scheduled_start_time": "2026-12-11T22:15:00.000000Z",
+				"headsign": "Police Rynek",
+				"direction_id": 0,
+				"route_variant_number": 11,
+				"current_stop_sequence": 30
+			},
+			"previous_stop": { "number": "53511", "name": "Police Ko\u0142\u0142\u0105taja" },
+			"next_stop": { "number": "54011", "name": "Police Rynek" },
+			"position": {
+				"latitude": 53.55183029174805,
+				"longitude": 14.570260047912598,
+				"bearing": 270,
+				"velocity": 15
+			},
+			"delay": { "seconds": 253, "minutes": 4 },
+			"occupancy_status": "NO_DATA_AVAILABLE",
+			"stuck": false,
+			"updated_at": "2026-12-11T22:53:30.000000Z"
+		},
+		{
+			"line": { "id": 2, "number": "2", "type": "DAY", "subtype": "NORMAL" },
+			"vehicle": {
+				"id": 305,
+				"type": "TRAM",
+				"number": "804",
+				"model": "Pesa Swing 120NaS",
+				"low_floor": true,
+				"ticket_machine": { "cards": false, "coins": true },
+				"passenger_counter": false,
+				"operator": "Tramwaje Szczeci\u0144skie"
+			},
+			"trip": {
+				"service": "002-01",
+				"gtfs_id": "514038_POWS",
+				"start_date": "2026-12-11",
+				"scheduled_start_time": "2026-12-11T22:22:00.000000Z",
+				"headsign": "Zajezdnia Pogodno przez Pi\u0142sudskiego",
+				"direction_id": 1,
+				"route_variant_number": 542,
+				"current_stop_sequence": 21
+			},
+			"previous_stop": { "number": "30813", "name": "Bogumi\u0142y" },
+			"next_stop": { "number": "30921", "name": "\u0141\u0119kno" },
+			"position": {
+				"latitude": 53.4461784362793,
+				"longitude": 14.522210121154785,
+				"bearing": 315,
+				"velocity": 0
+			},
+			"delay": { "seconds": -44, "minutes": 0 },
+			"occupancy_status": "NO_DATA_AVAILABLE",
+			"stuck": false,
+			"updated_at": "2026-12-11T22:53:16.000000Z"
+		},
+		{
+			"line": { "id": 2, "number": "2", "type": "DAY", "subtype": "NORMAL" },
+			"vehicle": {
+				"id": 484,
+				"type": "TRAM",
+				"number": "133+167",
+				"model": "Tatra KT4Dt",
+				"low_floor": false,
+				"ticket_machine": { "cards": true, "coins": false },
+				"passenger_counter": true,
+				"operator": "Tramwaje Szczeci\u0144skie"
+			},
+			"trip": {
+				"service": "002-07",
+				"gtfs_id": null,
+				"start_date": "2026-12-11",
+				"scheduled_start_time": "2026-12-11T22:07:00.000000Z",
+				"headsign": "Zajezdnia Pogodno przez Arko\u0144sk\u0105",
+				"direction_id": 1,
+				"route_variant_number": 532,
+				"current_stop_sequence": null
+			},
+			"previous_stop": { "number": "31321", "name": "Rondo Olszewskiego" },
+			"next_stop": { "number": "31217", "name": "Zajezdnia Pogodno" },
+			"position": {
+				"latitude": 53.456790924072266,
+				"longitude": 14.504859924316406,
+				"bearing": null,
+				"velocity": 0
+			},
+			"delay": { "seconds": 0, "minutes": 0 },
+			"occupancy_status": "MANY_SEATS_AVAILABLE",
+			"stuck": false,
+			"updated_at": "2026-12-11T22:53:26.000000Z"
+		},
+		{
+			"line": { "id": 8, "number": "8", "type": "DAY", "subtype": "NORMAL" },
+			"vehicle": {
+				"id": 645,
+				"type": "TRAM",
+				"number": "813",
+				"model": "Pesa Swing 120NaS2",
+				"low_floor": true,
+				"ticket_machine": { "cards": false, "coins": true },
+				"passenger_counter": false,
+				"operator": "Tramwaje Szczeci\u0144skie"
+			},
+			"trip": {
+				"service": "008-05",
+				"gtfs_id": null,
+				"start_date": "2026-12-11",
+				"scheduled_start_time": "2026-12-11T22:03:00.000000Z",
+				"headsign": "Zajezdnia Pogodno przez Plac Ga\u0142czy\u0144skiego",
+				"direction_id": 1,
+				"route_variant_number": 512,
+				"current_stop_sequence": null
+			},
+			"previous_stop": { "number": "31112", "name": "Unii Lubelskiej" },
+			"next_stop": { "number": "31212", "name": "Zajezdnia Pogodno" },
+			"position": {
+				"latitude": 53.45606994628906,
+				"longitude": 14.506150245666504,
+				"bearing": 315,
+				"velocity": 0
+			},
+			"delay": { "seconds": 0, "minutes": 0 },
+			"occupancy_status": "NO_DATA_AVAILABLE",
+			"stuck": false,
+			"updated_at": "2026-12-11T22:53:25.000000Z"
+		},
+		{
+			"line": { "id": 7, "number": "7", "type": "DAY", "subtype": "NORMAL" },
+			"vehicle": {
+				"id": 651,
+				"type": "TRAM",
+				"number": "819",
+				"model": "Pesa Swing 120NaS2",
+				"low_floor": true,
+				"ticket_machine": { "cards": false, "coins": true },
+				"passenger_counter": false,
+				"operator": "Tramwaje Szczeci\u0144skie"
+			},
+			"trip": {
+				"service": "007-06",
+				"gtfs_id": "513930_POWS",
+				"start_date": "2026-12-11",
+				"scheduled_start_time": "2026-12-11T22:12:00.000000Z",
+				"headsign": "Zajezdnia Pogodno przez Mickiewicza",
+				"direction_id": 1,
+				"route_variant_number": 32,
+				"current_stop_sequence": 30
+			},
+			"previous_stop": { "number": "31341", "name": "Rondo Olszewskiego" },
+			"next_stop": { "number": "31217", "name": "Zajezdnia Pogodno" },
+			"position": {
+				"latitude": 53.4571418762207,
+				"longitude": 14.504079818725586,
+				"bearing": null,
+				"velocity": 0
+			},
+			"delay": { "seconds": -21, "minutes": 0 },
+			"occupancy_status": "NO_DATA_AVAILABLE",
+			"stuck": false,
+			"updated_at": "2026-12-11T22:53:26.000000Z"
+		},
+		{
+			"line": { "id": 8, "number": "8", "type": "DAY", "subtype": "NORMAL" },
+			"vehicle": {
+				"id": 653,
+				"type": "TRAM",
+				"number": "821",
+				"model": "Pesa Swing 120NaS2",
+				"low_floor": true,
+				"ticket_machine": { "cards": false, "coins": true },
+				"passenger_counter": false,
+				"operator": "Tramwaje Szczeci\u0144skie"
+			},
+			"trip": {
+				"service": "008-08",
+				"gtfs_id": null,
+				"start_date": "2026-12-11",
+				"scheduled_start_time": "2026-12-11T22:17:00.000000Z",
+				"headsign": "Zajezdnia Pogodno przez Plac Ga\u0142czy\u0144skiego",
+				"direction_id": 1,
+				"route_variant_number": 512,
+				"current_stop_sequence": null
+			},
+			"previous_stop": { "number": "31112", "name": "Unii Lubelskiej" },
+			"next_stop": { "number": "31212", "name": "Zajezdnia Pogodno" },
+			"position": {
+				"latitude": 53.455299377441406,
+				"longitude": 14.507309913635254,
+				"bearing": null,
+				"velocity": 0
+			},
+			"delay": { "seconds": 0, "minutes": 0 },
+			"occupancy_status": "NO_DATA_AVAILABLE",
+			"stuck": false,
+			"updated_at": "2026-12-11T22:53:16.000000Z"
+		},
+		{
+			"line": { "id": 6, "number": "6", "type": "DAY", "subtype": "NORMAL" },
+			"vehicle": {
+				"id": 1016,
+				"type": "TRAM",
+				"number": "778+798",
+				"model": "Konstal 105N2k\/2000",
+				"low_floor": false,
+				"ticket_machine": { "cards": true, "coins": true },
+				"passenger_counter": false,
+				"operator": "Tramwaje Szczeci\u0144skie"
+			},
+			"trip": {
+				"service": "006-02",
+				"gtfs_id": null,
+				"start_date": "2026-12-11",
+				"scheduled_start_time": "2026-12-11T22:31:00.000000Z",
+				"headsign": "Zajezdnia Gol\u0119cin",
+				"direction_id": 0,
+				"route_variant_number": 711,
+				"current_stop_sequence": null
+			},
+			"previous_stop": { "number": "40431", "name": "Strza\u0142owska" },
+			"next_stop": { "number": "40211", "name": "Zajezdnia Gol\u0119cin" },
+			"position": {
+				"latitude": 53.46025848388672,
+				"longitude": 14.593680381774902,
+				"bearing": null,
+				"velocity": 0
+			},
+			"delay": { "seconds": 0, "minutes": 0 },
+			"occupancy_status": "NO_DATA_AVAILABLE",
+			"stuck": false,
+			"updated_at": "2026-12-11T22:53:25.000000Z"
+		},
+		{
+			"line": { "id": 65, "number": "524", "type": "NIGHT", "subtype": "NORMAL" },
+			"vehicle": {
+				"id": 1096,
+				"type": "BUS",
+				"number": "3603",
+				"model": "MAN NL283",
+				"low_floor": true,
+				"ticket_machine": { "cards": true, "coins": false },
+				"passenger_counter": false,
+				"operator": "SPPK"
+			},
+			"trip": {
+				"service": "524-02",
+				"gtfs_id": "537524_N75",
+				"start_date": "2026-12-11",
+				"scheduled_start_time": "2026-12-11T22:50:00.000000Z",
+				"headsign": "Pomorzany Dobrzy\u0144ska",
+				"direction_id": 0,
+				"route_variant_number": 11,
+				"current_stop_sequence": 4
+			},
+			"previous_stop": { "number": "56811", "name": "Police Siedlecka" },
+			"next_stop": { "number": "53131", "name": "Police Dworzec" },
+			"position": {
+				"latitude": 53.550941467285156,
+				"longitude": 14.564949989318848,
+				"bearing": 135,
+				"velocity": 10
+			},
+			"delay": { "seconds": 28, "minutes": 0 },
+			"occupancy_status": "NO_DATA_AVAILABLE",
+			"stuck": false,
+			"updated_at": "2026-12-11T22:53:28.000000Z"
+		},
+		{
+			"line": { "id": 41, "number": "79", "type": "DAY", "subtype": "NORMAL" },
+			"vehicle": {
+				"id": 1197,
+				"type": "BUS",
+				"number": "2818",
+				"model": "Solaris Urbino 12",
+				"low_floor": true,
+				"ticket_machine": { "cards": true, "coins": false },
+				"passenger_counter": false,
+				"operator": "SPA D\u0105bie"
+			},
+			"trip": {
+				"service": "079-04",
+				"gtfs_id": "501374_POW",
+				"start_date": "2026-12-11",
+				"scheduled_start_time": "2026-12-11T22:39:00.000000Z",
+				"headsign": "Struga Zajezdnia",
+				"direction_id": 1,
+				"route_variant_number": 22,
+				"current_stop_sequence": 9
+			},
+			"previous_stop": { "number": "81011", "name": "Szosa Stargardzka" },
+			"next_stop": { "number": "86121", "name": "Kijewo" },
+			"position": {
+				"latitude": 53.37282943725586,
+				"longitude": 14.706549644470215,
+				"bearing": 315,
+				"velocity": 60
+			},
+			"delay": { "seconds": 220, "minutes": 3 },
+			"occupancy_status": "NO_DATA_AVAILABLE",
+			"stuck": false,
+			"updated_at": "2026-12-11T22:53:25.000000Z"
+		},
+		{
+			"line": { "id": 65, "number": "524", "type": "NIGHT", "subtype": "NORMAL" },
+			"vehicle": {
+				"id": 1386,
+				"type": "BUS",
+				"number": "3911",
+				"model": "MAN NL283",
+				"low_floor": true,
+				"ticket_machine": { "cards": true, "coins": false },
+				"passenger_counter": false,
+				"operator": "SPPK"
+			},
+			"trip": {
+				"service": "524-01",
+				"gtfs_id": "537519_N75",
+				"start_date": "2026-12-11",
+				"scheduled_start_time": "2026-12-11T22:45:00.000000Z",
+				"headsign": "Police Zajezdnia",
+				"direction_id": 1,
+				"route_variant_number": 12,
+				"current_stop_sequence": 11
+			},
+			"previous_stop": { "number": "10433", "name": "Plac Ko\u015bciuszki" },
+			"next_stop": { "number": "11831", "name": "Piast\u00f3w" },
+			"position": {
+				"latitude": 53.42985153198242,
+				"longitude": 14.538260459899902,
+				"bearing": 360,
+				"velocity": 40
+			},
+			"delay": { "seconds": -17, "minutes": 0 },
+			"occupancy_status": "NO_DATA_AVAILABLE",
+			"stuck": false,
+			"updated_at": "2026-12-11T22:53:26.000000Z"
+		},
+		{
+			"line": { "id": 66, "number": "525", "type": "NIGHT", "subtype": "NORMAL" },
+			"vehicle": {
+				"id": 1430,
+				"type": "BUS",
+				"number": "10541",
+				"model": "Mercedes-Benz 0530",
+				"low_floor": true,
+				"ticket_machine": { "cards": true, "coins": false },
+				"passenger_counter": false,
+				"operator": "PKS Szczecin"
+			},
+			"trip": {
+				"service": "525-01",
+				"gtfs_id": "434928_N46",
+				"start_date": "2026-12-11",
+				"scheduled_start_time": "2026-12-11T22:40:00.000000Z",
+				"headsign": "Wernyhory",
+				"direction_id": 1,
+				"route_variant_number": 12,
+				"current_stop_sequence": 9
+			},
+			"previous_stop": { "number": "13211", "name": "Parkowa" },
+			"next_stop": { "number": "13121", "name": "Matejki" },
+			"position": {
+				"latitude": 53.435829162597656,
+				"longitude": 14.565679550170898,
+				"bearing": 270,
+				"velocity": 35
+			},
+			"delay": { "seconds": 298, "minutes": 4 },
+			"occupancy_status": "NO_DATA_AVAILABLE",
+			"stuck": false,
+			"updated_at": "2026-12-11T22:53:25.000000Z"
+		},
+		{
+			"line": { "id": 73, "number": "532", "type": "NIGHT", "subtype": "NORMAL" },
+			"vehicle": {
+				"id": 1431,
+				"type": "BUS",
+				"number": "10907",
+				"model": "MAN NG363",
+				"low_floor": true,
+				"ticket_machine": null,
+				"passenger_counter": false,
+				"operator": "PKS Szczecin"
+			},
+			"trip": {
+				"service": "532-01",
+				"gtfs_id": "434938_N46",
+				"start_date": "2026-12-11",
+				"scheduled_start_time": "2026-12-11T22:30:00.000000Z",
+				"headsign": "Os\u00f3w",
+				"direction_id": 0,
+				"route_variant_number": 11,
+				"current_stop_sequence": 22
+			},
+			"previous_stop": { "number": "11332", "name": "Plac \u017bo\u0142nierza Polskiego" },
+			"next_stop": { "number": "11534", "name": "Plac Rod\u0142a" },
+			"position": {
+				"latitude": 53.42966842651367,
+				"longitude": 14.55387020111084,
+				"bearing": 360,
+				"velocity": 30
+			},
+			"delay": { "seconds": 57, "minutes": 0 },
+			"occupancy_status": "NO_DATA_AVAILABLE",
+			"stuck": false,
+			"updated_at": "2026-12-11T22:53:26.000000Z"
+		},
+		{
+			"line": { "id": 68, "number": "527", "type": "NIGHT", "subtype": "NORMAL" },
+			"vehicle": {
+				"id": 1604,
+				"type": "BUS",
+				"number": "10772",
+				"model": "Mercedes-Benz O530",
+				"low_floor": true,
+				"ticket_machine": null,
+				"passenger_counter": false,
+				"operator": "PKS Szczecin"
+			},
+			"trip": {
+				"service": "527-01",
+				"gtfs_id": "464537_N46",
+				"start_date": "2026-12-11",
+				"scheduled_start_time": "2026-12-11T22:34:00.000000Z",
+				"headsign": "SKM Dworzec G\u0142\u00f3wny (Kolumba)",
+				"direction_id": 0,
+				"route_variant_number": 11,
+				"current_stop_sequence": 20
+			},
+			"previous_stop": { "number": "10422", "name": "Plac Ko\u015bciuszki" },
+			"next_stop": { "number": "10843", "name": "Brama Portowa" },
+			"position": {
+				"latitude": 53.42522048950195,
+				"longitude": 14.549980163574219,
+				"bearing": 90,
+				"velocity": 0
+			},
+			"delay": { "seconds": 69, "minutes": 1 },
+			"occupancy_status": "NO_DATA_AVAILABLE",
+			"stuck": false,
+			"updated_at": "2026-12-11T22:53:11.000000Z"
+		},
+		{
+			"line": { "id": 63, "number": "522", "type": "NIGHT", "subtype": "NORMAL" },
+			"vehicle": {
+				"id": 1899,
+				"type": "BUS",
+				"number": "10837",
+				"model": "Solaris Urbino 12",
+				"low_floor": true,
+				"ticket_machine": null,
+				"passenger_counter": false,
+				"operator": "PKS Szczecin"
+			},
+			"trip": {
+				"service": "522-02",
+				"gtfs_id": "512429_N46",
+				"start_date": "2026-12-11",
+				"scheduled_start_time": "2026-12-11T22:35:00.000000Z",
+				"headsign": "Osiedle Kasztanowe",
+				"direction_id": 0,
+				"route_variant_number": 11,
+				"current_stop_sequence": 24
+			},
+			"previous_stop": { "number": "12912", "name": "Rayskiego" },
+			"next_stop": { "number": "11511", "name": "Plac Rod\u0142a" },
+			"position": {
+				"latitude": 53.43513870239258,
+				"longitude": 14.553810119628906,
+				"bearing": null,
+				"velocity": 0
+			},
+			"delay": { "seconds": 75, "minutes": 1 },
+			"occupancy_status": "NO_DATA_AVAILABLE",
+			"stuck": false,
+			"updated_at": "2026-12-11T22:53:16.000000Z"
+		},
+		{
+			"line": { "id": 154, "number": "243", "type": "DAY", "subtype": "NORMAL" },
+			"vehicle": {
+				"id": 1955,
+				"type": "BUS",
+				"number": "10892",
+				"model": "Mercedes-Benz O530LE",
+				"low_floor": true,
+				"ticket_machine": null,
+				"passenger_counter": false,
+				"operator": "PKS Szczecin"
+			},
+			"trip": {
+				"service": "243-01",
+				"gtfs_id": "511105_POW",
+				"start_date": "2026-12-11",
+				"scheduled_start_time": "2026-12-11T22:34:00.000000Z",
+				"headsign": "Plac Ko\u015bciuszki",
+				"direction_id": 1,
+				"route_variant_number": 42,
+				"current_stop_sequence": 16
+			},
+			"previous_stop": { "number": "21114", "name": "Szwole\u017cer\u00f3w" },
+			"next_stop": { "number": "21014", "name": "Narutowicza" },
+			"position": {
+				"latitude": 53.41960906982422,
+				"longitude": 14.533880233764648,
+				"bearing": 360,
+				"velocity": 40
+			},
+			"delay": { "seconds": -95, "minutes": -1 },
+			"occupancy_status": "NO_DATA_AVAILABLE",
+			"stuck": false,
+			"updated_at": "2026-12-11T22:53:25.000000Z"
+		},
+		{
+			"line": { "id": 73, "number": "532", "type": "NIGHT", "subtype": "NORMAL" },
+			"vehicle": {
+				"id": 1999,
+				"type": "BUS",
+				"number": "10891",
+				"model": "Mercedes-Benz O530G",
+				"low_floor": true,
+				"ticket_machine": null,
+				"passenger_counter": false,
+				"operator": "PKS Szczecin"
+			},
+			"trip": {
+				"service": "532-02",
+				"gtfs_id": "434946_N46",
+				"start_date": "2026-12-11",
+				"scheduled_start_time": "2026-12-11T22:30:00.000000Z",
+				"headsign": "Osiedle Bukowe",
+				"direction_id": 1,
+				"route_variant_number": 12,
+				"current_stop_sequence": 22
+			},
+			"previous_stop": { "number": "60113", "name": "Energetyk\u00f3w" },
+			"next_stop": { "number": "60213", "name": "SKM Port Centralny" },
+			"position": {
+				"latitude": 53.41508865356445,
+				"longitude": 14.56995964050293,
+				"bearing": 90,
+				"velocity": 25
+			},
+			"delay": { "seconds": 327, "minutes": 5 },
+			"occupancy_status": "NO_DATA_AVAILABLE",
+			"stuck": false,
+			"updated_at": "2026-12-11T22:53:27.000000Z"
+		},
+		{
+			"line": { "id": 67, "number": "526", "type": "NIGHT", "subtype": "NORMAL" },
+			"vehicle": {
+				"id": 2345,
+				"type": "BUS",
+				"number": "3613",
+				"model": "Solaris Urbino 8,9LE",
+				"low_floor": true,
+				"ticket_machine": null,
+				"passenger_counter": false,
+				"operator": "SPPK"
+			},
+			"trip": {
+				"service": "526-01",
+				"gtfs_id": "519790_N",
+				"start_date": "2026-12-11",
+				"scheduled_start_time": "2026-12-11T22:20:00.000000Z",
+				"headsign": "SKM Dworzec G\u0142\u00f3wny (Kolumba)",
+				"direction_id": 0,
+				"route_variant_number": 11,
+				"current_stop_sequence": 34
+			},
+			"previous_stop": { "number": "40431", "name": "Strza\u0142owska" },
+			"next_stop": { "number": "40211", "name": "Zajezdnia Gol\u0119cin" },
+			"position": {
+				"latitude": 53.46232986450195,
+				"longitude": 14.594670295715332,
+				"bearing": 180,
+				"velocity": 30
+			},
+			"delay": { "seconds": 87, "minutes": 1 },
+			"occupancy_status": "NO_DATA_AVAILABLE",
+			"stuck": false,
+			"updated_at": "2026-12-11T22:53:25.000000Z"
+		}
+	]
+}
