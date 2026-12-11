@@ -217,10 +217,15 @@ function topLevelIf(file: string): string {
 	return line?.replace(/^if:\s*/, '') ?? '';
 }
 
-const QUOTA_STEP_WORKFLOWS = ['ci-doctor.md', 'issue-worker.md', 'pr-reviewer.md'];
+const QUOTA_STEP_WORKFLOWS = [
+	'agent-coach.md',
+	'ci-doctor.md',
+	'issue-worker.md',
+	'pr-reviewer.md'
+];
 
 describe('the z.ai quota step (change zai-quota-gate, decisions 1 to 3)', () => {
-	test('the z.ai workflows are the three agents', () => {
+	test('the z.ai workflows are the four agents', () => {
 		expect(zaiWorkflows()).toEqual(QUOTA_STEP_WORKFLOWS);
 	});
 
@@ -450,5 +455,71 @@ describe('the reviewer has its own guide (agent-runtime design 19)', () => {
 		const skill = readFileSync(new URL(`../../${SKILL}`, import.meta.url), 'utf8');
 		expect(skill).toMatch(/^---\nname: zditm-review\ndescription: .+\n---\n/);
 		expect(forbiddenFiles([SKILL])).toEqual([SKILL]);
+	});
+});
+
+describe('the coach can only propose (change agent-coach, design 2)', () => {
+	const FILE = 'agent-coach.md';
+	const front = () => readFileSync(new URL(FILE, DIR), 'utf8').split(/^---$/m)[1] ?? '';
+	const prompt = () => readFileSync(new URL(FILE, DIR), 'utf8').split(/^---$/m)[2] ?? '';
+	/** The lines of a top-level frontmatter key, the key's own line first. */
+	const block = (key: string) => {
+		const lines = front().split('\n');
+		const at = lines.findIndex((l) => new RegExp(`^${key}:`).test(l));
+		if (at === -1) return [];
+		const end = lines.findIndex((l, i) => i > at && /^\S/.test(l) && !/^#/.test(l));
+		return lines.slice(at, end === -1 ? undefined : end);
+	};
+
+	test('it runs weekly (Sunday 12:05 UTC) and on manual dispatch', () => {
+		const on = block('on').join('\n');
+		expect(on).toMatch(/^ {2}schedule:\s*$/m);
+		expect(on).toMatch(/^ {4}- cron: ['"]5 12 \* \* 0['"]\s*$/m);
+		expect(on).toMatch(/^ {2}workflow_dispatch:/m);
+	});
+
+	test('its timeout is 25 minutes or less', () => {
+		const minutes = /^timeout-minutes:\s*(\d+)\s*$/m.exec(front())?.[1];
+		expect(Number(minutes)).toBeGreaterThan(0);
+		expect(Number(minutes)).toBeLessThanOrEqual(25);
+	});
+
+	test('its GitHub tools read actions, pull requests and issues only', () => {
+		const github = /^ {2}github:\s*\n {4}toolsets:\s*\[([^\]]*)\]\s*$/m.exec(front())?.[1];
+		expect(github?.split(',').map((t) => t.trim())).toEqual(['actions', 'pull_requests', 'issues']);
+		// no `read-only: false`, no extra token for wider reads
+		expect(block('tools').join('\n')).not.toMatch(/read-only|github-token/);
+	});
+
+	test('its token may only read', () => {
+		const levels = block('permissions')
+			.slice(1)
+			.map((l) => /^\s+[a-z-]+:\s*([a-z]+)/.exec(l)?.[1])
+			.filter((level) => level !== undefined);
+		expect(levels.length).toBeGreaterThan(0);
+		expect(levels.every((level) => level === 'read')).toBe(true);
+	});
+
+	test('it opens at most one PR or reports noop, and never reviews or picks a target', () => {
+		const outputs = safeOutputs(FILE).map((o) => o.name);
+		expect(outputs).toContain('create-pull-request');
+		expect(outputs).toContain('noop');
+		expect(outputs).not.toContain('submit-pull-request-review');
+		expect(outputs).not.toContain('push-to-pull-request-branch');
+		expect(outputs).not.toContain('merge-pull-request');
+		expect(safeOutputs(FILE).filter((o) => o.target === '*')).toEqual([]);
+		const pr = block('safe-outputs').join('\n');
+		expect(pr).toMatch(/^ {4}title-prefix: ['"]\[agent-coach\] ['"]\s*$/m);
+		expect(pr).toMatch(/^ {4}labels: \[agent, coach\]\s*$/m);
+		expect(pr).toMatch(/^ {4}max: 1\s*$/m);
+	});
+
+	test('its prompt states the learned-block bounds that the gate checks', () => {
+		const text = prompt();
+		expect(text).toContain('`<!-- learned:start -->`');
+		expect(text).toContain('`<!-- learned:end -->`');
+		expect(text).toMatch(/at most 20 rules/);
+		expect(text).toMatch(/at most 3 rules/);
+		expect(text).toContain('`[run 123]`');
 	});
 });
