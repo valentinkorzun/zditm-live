@@ -17,8 +17,8 @@ directly; there is no backend of our own.
 ## Stack
 
 SvelteKit 3 with `adapter-static`, TypeScript (strict), Vite, Vitest, Paraglide JS for i18n
-(English first; Polish and Ukrainian planned), `@vite-pwa/sveltekit` for the offline shell.
-Hosted as static assets on Cloudflare Workers.
+(English is the base locale, with Polish and Ukrainian), `@vite-pwa/sveltekit` for the offline
+shell. Hosted as static assets on Cloudflare Workers.
 
 ## Commands
 
