@@ -8,28 +8,26 @@
  * GITHUB_REPOSITORY (owner/name; locally taken from the `origin` remote).
  */
 import { execFileSync } from 'node:child_process';
-import { decide, isAgentPr } from './decide.ts';
+import { isAgentPr } from './decide.ts';
 import {
 	gateReviewerRuns,
-	gatherFacts,
 	VERIFY_CHECK,
 	type Raw,
 	type RawClosedPr,
 	type RawClosingIssue,
 	type RawRun
 } from './facts.ts';
-import { plan, type Call } from './plan.ts';
+import type { Call } from './plan.ts';
 import {
 	classifyRun,
 	footerRunId,
-	pickRerun,
 	rerunCandidates,
-	resumeAt,
 	type Notice,
 	type RawIssue,
 	type RunOutcome,
 	type WorkerRun
 } from './retry.ts';
+import { prStep, rerunStep, type RunFacts } from './step.ts';
 
 type OpenPr = Raw['pr'] & { user: { login: string } | null; labels: { name: string }[] };
 type RestClosedPr = Omit<RawClosedPr, 'closingIssues'>;
@@ -191,13 +189,8 @@ async function jobLog(jobId: number): Promise<string> {
 	return res.text();
 }
 
-/**
- * Why one agent run ended without its work (retry.ts `classifyRun`), and the facts its reset time
- * is read from: the pre-activation notices and, for a failed agent job, its log. Read from GitHub.
- */
-async function outcomeOf(
-	runId: number
-): Promise<{ outcome: RunOutcome; notices: Notice[]; agentLog: string }> {
+/** The facts a stopped run is judged on (retry.ts `classifyRun`), read from GitHub. */
+async function runFacts(runId: number): Promise<RunFacts> {
 	const { jobs } = await api<{ jobs: RawJob[] }>(`/actions/runs/${runId}/jobs?per_page=100`);
 	const agent = jobs.find((j) => j.name === 'agent');
 	const pre = jobs.find((j) => j.name === 'pre_activation');
@@ -205,8 +198,13 @@ async function outcomeOf(
 		? await api<Notice[]>(`/check-runs/${pre.check_run_url.split('/').pop()}/annotations`)
 		: [];
 	const agentLog = agent?.conclusion === 'failure' ? await jobLog(agent.id) : '';
-	const outcome = classifyRun({ agentJob: agent?.conclusion ?? null, notices, agentLog });
-	return { outcome, notices, agentLog };
+	return { agentJob: agent?.conclusion ?? null, notices, agentLog };
+}
+
+/** Why one agent run ended without its work (retry.ts `classifyRun`). */
+async function outcomeOf(runId: number): Promise<{ outcome: RunOutcome; notices: Notice[] }> {
+	const facts = await runFacts(runId);
+	return { outcome: classifyRun(facts), notices: facts.notices };
 }
 
 /**
@@ -223,45 +221,36 @@ async function rerunPass(agentPrs: readonly OpenPr[]): Promise<void> {
 			'/actions/workflows/issue-worker.lock.yml/runs?per_page=30'
 		)
 	).workflow_runs;
+	// Read the facts only for the runs the pass may look at: the candidates.
+	const facts = new Map<number, RunFacts>();
 	const candidates = rerunCandidates({ issues, openPrIssues, runs });
-	if (candidates.length === 0) {
-		console.log('Re-run: no stuck agent issue.');
-		return;
-	}
-	const footerRunIds = (await all<{ body: string | null } & OpenPr>('/pulls?state=all'))
-		.filter((p) =>
-			isAgentPr(
-				p.user?.login ?? '',
-				p.labels.map((l) => l.name)
-			)
-		)
-		.map((p) => footerRunId(p.body))
-		.filter((id) => id !== null);
-	for (const candidate of candidates) {
-		const { outcome, notices, agentLog } = await outcomeOf(candidate.run.id);
-		const at = resumeAt({ notices, log: agentLog, endedAt: new Date(candidate.run.updated_at) });
-		const pick = pickRerun({
-			candidates: [{ ...candidate, outcome, resumeAt: at }],
-			footerRunIds,
-			now: new Date()
-		});
-		if (pick === null) {
-			const when = outcome === 'other' ? '' : `, reset ${at.toISOString()}`;
-			console.log(
-				`Re-run: #${candidate.issue} run ${candidate.run.id} (${outcome}${when}): not now.`
-			);
-			continue;
-		}
-		console.log(`Re-run: ${pick.reason}`);
-		const call: Call = {
-			token: 'actions',
-			method: 'POST',
-			path: `/actions/runs/${pick.runId}/rerun`,
-			body: {}
-		};
-		console.log(`  ${dryRun ? 'would ' : ''}${call.method} ${call.path} [${call.token}]`);
-		if (!dryRun) await carryOut(call);
-		return;
+	const footerRunIds =
+		candidates.length === 0
+			? []
+			: (await all<{ body: string | null } & OpenPr>('/pulls?state=all'))
+					.filter((p) =>
+						isAgentPr(
+							p.user?.login ?? '',
+							p.labels.map((l) => l.name)
+						)
+					)
+					.map((p) => footerRunId(p.body))
+					.filter((id) => id !== null);
+	for (const c of candidates) facts.set(c.run.id, await runFacts(c.run.id));
+	const step = rerunStep({
+		issues,
+		openPrIssues,
+		runs,
+		footerRunIds,
+		factsOf: (id) => facts.get(id) ?? { agentJob: null, notices: [], agentLog: '' },
+		now: new Date()
+	});
+	for (const line of step.lines) console.log(line);
+	if (step.call) {
+		console.log(
+			`  ${dryRun ? 'would ' : ''}${step.call.method} ${step.call.path} [${step.call.token}]`
+		);
+		if (!dryRun) await carryOut(step.call);
 	}
 }
 
@@ -295,7 +284,7 @@ async function prPass(agentPrs: readonly OpenPr[]): Promise<number> {
 				const { outcome, notices } = await outcomeOf(run.id);
 				if (outcome === 'quota-skipped') quotaSkips.push({ runId: run.id, notices });
 			}
-			const gathered = gatherFacts({
+			const raw: Raw = {
 				pr,
 				closingIssues: closing,
 				files,
@@ -306,31 +295,15 @@ async function prPass(agentPrs: readonly OpenPr[]): Promise<number> {
 				closedPrs,
 				comments,
 				quotaSkips
-			});
-			if (gathered.kind === 'unknown') {
-				console.log(`#${number} ${head.slice(0, 7)}: wait (${gathered.reason})`);
-				continue;
-			}
-			const action = decide(gathered.facts);
-			const { issue, earlierAttempts, lastReviewSkipped } = gathered;
-			const { reviewTries, ownerNotified } = gathered.facts;
-			const calls = plan(action, {
-				pr: number,
-				head,
-				issue,
-				earlierAttempts,
-				reviewTries,
-				ownerNotified,
-				previousSkipped: lastReviewSkipped
-			});
-			const why = 'reason' in action ? ` (${action.reason})` : '';
-			console.log(`#${number} ${head.slice(0, 7)}: ${action.kind}${why}`);
-			for (const call of calls) {
+			};
+			const step = prStep(raw, new Date());
+			console.log(step.line);
+			for (const call of step.calls) {
 				console.log(`  ${dryRun ? 'would ' : ''}${call.method} ${call.path} [${call.token}]`);
 				if (!dryRun) await carryOut(call);
 			}
 			// The run list was read once; count this dispatch so later PRs wait their turn.
-			if (action.kind === 'dispatch-review') {
+			if (step.action?.kind === 'dispatch-review') {
 				const at = new Date().toISOString();
 				reviewerRuns.unshift({
 					status: 'queued',

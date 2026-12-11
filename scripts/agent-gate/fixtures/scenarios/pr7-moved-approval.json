@@ -1,0 +1,170 @@
+{
+	"name": "PR #7: GitHub moves an approval to the head update-branch made",
+	"source": "PR #7 on 2026-12-11: reviewer run 48767892043 approved 6c1ff62 at 11:11:41; the gate's update-branch at 11:43 made be1fc61; GitHub then reported the same review with commit_id be1fc61, and the gate merged at 11:47 without a review of be1fc61 (agent-runtime design 3, task 3.10).",
+	"kind": "pr",
+	"base": {
+		"pr": {
+			"number": 7,
+			"body": null,
+			"head": {
+				"sha": "6c1ff6211363809da3ff71293533cacb80e1ad41"
+			},
+			"mergeable": true
+		},
+		"closingIssues": [
+			{
+				"number": 6,
+				"state": "OPEN",
+				"labels": {
+					"nodes": [
+						{
+							"name": "agent"
+						}
+					]
+				}
+			}
+		],
+		"files": [
+			{
+				"filename": "README.md"
+			},
+			{
+				"filename": "messages/pl.json"
+			},
+			{
+				"filename": "messages/uk.json"
+			},
+			{
+				"filename": "project.inlang/settings.json"
+			},
+			{
+				"filename": "src/lib/locale.svelte.spec.ts"
+			},
+			{
+				"filename": "src/lib/messages.spec.ts"
+			},
+			{
+				"filename": "src/routes/+layout.svelte"
+			},
+			{
+				"filename": "src/routes/layout.svelte.spec.ts"
+			}
+		],
+		"checkRuns": [
+			{
+				"name": "Verify (types, lint, tests, build tests)",
+				"status": "completed",
+				"conclusion": "success",
+				"html_url": "https://github.com/valentinkorzun/zditm-live/actions/runs/48767681489/job/149923474285",
+				"app": {
+					"slug": "github-actions"
+				}
+			}
+		],
+		"behindBy": 1,
+		"reviews": [
+			{
+				"user": {
+					"login": "github-actions[bot]"
+				},
+				"state": "APPROVED",
+				"commit_id": "6c1ff6211363809da3ff71293533cacb80e1ad41",
+				"body": "The change does what #6 asks. The one part that goes beyond it is needed to keep a spec requirement true.",
+				"submitted_at": "2026-12-11T11:11:41Z"
+			}
+		],
+		"reviewerRuns": [
+			{
+				"id": 48767892043,
+				"display_title": "PR reviewer",
+				"triggering_actor": {
+					"login": "github-actions[bot]"
+				},
+				"status": "completed",
+				"conclusion": "failure",
+				"created_at": "2026-12-11T10:53:07Z",
+				"run_started_at": "2026-12-11T10:53:07Z",
+				"updated_at": "2026-12-11T11:12:50Z"
+			},
+			{
+				"id": 48756831161,
+				"display_title": "PR reviewer",
+				"triggering_actor": {
+					"login": "github-actions[bot]"
+				},
+				"status": "completed",
+				"conclusion": "failure",
+				"created_at": "2026-12-11T09:43:46Z",
+				"run_started_at": "2026-12-11T09:43:46Z",
+				"updated_at": "2026-12-11T09:59:38Z"
+			}
+		],
+		"closedPrs": [],
+		"comments": [
+			{
+				"user": {
+					"login": "github-actions[bot]"
+				},
+				"body": "Agent PR gate: reviewer dispatched for 6c1ff6211363809da3ff71293533cacb80e1ad41 (try 1 of 2)",
+				"created_at": "2026-12-11T10:53:08Z"
+			}
+		],
+		"quotaSkips": []
+	},
+	"steps": [
+		{
+			"at": "2026-12-11T11:43:00Z",
+			"note": "approved 6c1ff62, but main moved on (PR #12 merged)",
+			"expect": {
+				"action": "update-branch",
+				"calls": ["PUT /pulls/7/update-branch"]
+			}
+		},
+		{
+			"at": "2026-12-11T11:47:05Z",
+			"note": "head be1fc61 from update-branch; GitHub now reports the approval on be1fc61",
+			"set": {
+				"pr": {
+					"number": 7,
+					"body": null,
+					"head": {
+						"sha": "be1fc61cbc26ae9f44c8d23d665473fd33b03675"
+					},
+					"mergeable": true
+				},
+				"behindBy": 0,
+				"checkRuns": [
+					{
+						"name": "Verify (types, lint, tests, build tests)",
+						"status": "completed",
+						"conclusion": "success",
+						"html_url": "https://github.com/valentinkorzun/zditm-live/actions/runs/48775818279/job/149951294994",
+						"app": {
+							"slug": "github-actions"
+						}
+					}
+				],
+				"reviews": [
+					{
+						"user": {
+							"login": "github-actions[bot]"
+						},
+						"state": "APPROVED",
+						"commit_id": "be1fc61cbc26ae9f44c8d23d665473fd33b03675",
+						"body": "The change does what #6 asks. The one part that goes beyond it is needed to keep a spec requirement true.",
+						"submitted_at": "2026-12-11T11:11:41Z"
+					}
+				]
+			},
+			"expect": {
+				"action": "dispatch-review",
+				"calls": [
+					"POST /actions/workflows/pr-reviewer.lock.yml/dispatches",
+					"POST /issues/7/comments"
+				],
+				"comment": "Agent PR gate: reviewer dispatched for be1fc61cbc26ae9f44c8d23d665473fd33b03675 (try 1 of 2)"
+			}
+		}
+	],
+	"note_on_trim": "Review bodies keep their first paragraph; the gate reads the body only as the verdict's reason."
+}
