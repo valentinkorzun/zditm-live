@@ -1,0 +1,13 @@
+{
+	"number": 19,
+	"title": "[issue-worker] Add a language switcher with EN, PL and UK",
+	"body": "Closes #14",
+	"author": { "login": "app/zditm-live-agents" },
+	"headRefOid": "86c8b498f1634eb20c9aab37d3e32d54a4bfcb03",
+	"baseRefName": "main",
+	"closingIssuesReferences": [{ "number": 14 }],
+	"labels": [{ "name": "agent" }],
+	"additions": 120,
+	"deletions": 4,
+	"changedFiles": 2
+}

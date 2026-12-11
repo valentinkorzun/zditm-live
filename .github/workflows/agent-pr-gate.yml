@@ -9,9 +9,12 @@ on:
   workflow_run:
     workflows: [CI]
     types: [completed]
-  # second safety net for a missed event; GitHub can skip schedules for hours
+  # second safety net for a missed event, and the later look after a z.ai quota reset
+  # (zai-quota-gate 7). GitHub documents that schedules are delayed under load, most at the start
+  # of the hour, and may be dropped; `*/30` (minutes 0 and 30) did not fire for ~90 minutes on
+  # 2026-12-11, so the gate runs at 13 and 43.
   schedule:
-    - cron: '*/30 * * * *'
+    - cron: '13,43 * * * *'
   # the PR reviewer's wake-up, and the owner by hand
   workflow_dispatch:
 
