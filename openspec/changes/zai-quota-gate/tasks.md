@@ -74,7 +74,7 @@
 - [x] 7.2 Marker after a quota skip: `(try N of 2; the previous run was skipped by the z.ai quota)`
       when the newest gate reviewer run for the head was skipped; `isReviewDispatched` still
       matches it. Tests first
-- [ ] 7.3 `npm run verify` exits 0; the lock files match `gh aw compile`
+- [x] 7.3 `npm run verify` exits 0; the lock files match `gh aw compile`
 
 ## 5. Verify
 
