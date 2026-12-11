@@ -47,8 +47,10 @@ A small team of [gh-aw](https://github.com/github/gh-aw) agents on GitHub Action
 and turns them into merged pull requests. The model is GLM on [z.ai](https://z.ai).
 
 1. The owner adds the label `agent` to an issue. That starts the **issue-worker**.
-2. The issue-worker writes the change, test first, and opens a PR with `Closes #N`. It may change
-   only `src/`, `messages/`, `tests/`, `project.inlang/settings.json` and `README.md`.
+2. The issue-worker writes the change and opens a PR with `Closes #N`. It may change only `src/`,
+   `messages/`, `tests/`, `project.inlang/settings.json` and `README.md`: code enforces this
+   twice, when the PR is created and again before merge. Its prompt asks it to write the test
+   first and never weaken one; no code checks that, the PR reviewer does.
 3. CI runs **Verify** on the PR.
 4. The **PR reviewer** reads the diff and leaves a review on the PR's head commit: approve,
    request changes, or reject.
