@@ -43,7 +43,7 @@
 - [x] 4.4 `run.ts`: read the open `agent` issues, the issue-worker runs, and for the newest run of
       each candidate its jobs, annotations and agent log; call `POST /actions/runs/{id}/rerun`.
       The re-run pass runs even when there is no open agent PR. `--dry-run` prints it
-- [ ] 4.5 `agent-pr-gate.yml`: cron `13,43 * * * *`, with the reason in a comment
+- [x] 4.5 `agent-pr-gate.yml`: cron `13,43 * * * *`, with the reason in a comment
 
 ## 5. Verify
 

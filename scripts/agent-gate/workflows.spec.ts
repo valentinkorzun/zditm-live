@@ -106,6 +106,15 @@ describe.each(['pr-reviewer.md', 'issue-worker.md'])('%s wakes the gate itself',
 	});
 });
 
+test("the gate's cron avoids minutes 0 and 30, where GitHub delays schedules most (zai-quota-gate 7)", () => {
+	const gate = readFileSync(new URL('agent-pr-gate.yml', DIR), 'utf8');
+	const cron = gate.match(/^\s*- cron: '([^']+)'/m)?.[1] ?? '';
+	const minutes = cron.split(' ')[0];
+	expect(minutes).toMatch(/^\d+(,\d+)*$/);
+	expect(minutes.split(',').map(Number)).not.toContain(0);
+	expect(minutes.split(',').map(Number)).not.toContain(30);
+});
+
 test('issue-worker runs carry their issue number in the run name (zai-quota-gate 6)', () => {
 	const source = readFileSync(new URL('issue-worker.md', DIR), 'utf8');
 	const frontmatter = source.split(/^---$/m)[1] ?? '';
