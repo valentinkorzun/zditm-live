@@ -40,6 +40,11 @@ export type PrFacts = {
 	 * names (change agent-coach, design 3).
 	 */
 	coach: boolean;
+	/**
+	 * Why a coach PR's AGENTS.md edit breaks the learned-block bounds (change agent-coach, design
+	 * 4); '' when it keeps them, leaves AGENTS.md alone, or the PR is not the coach's.
+	 */
+	learnedProblem: string;
 };
 
 export type Action =

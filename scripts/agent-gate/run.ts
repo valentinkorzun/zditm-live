@@ -11,6 +11,7 @@ import { execFileSync } from 'node:child_process';
 import { COACH_WORKFLOW, workflowOfBody, type RawActionsRun } from './coach.ts';
 import { isAgentPr } from './decide.ts';
 import {
+	AGENTS_MD,
 	gateReviewerRuns,
 	VERIFY_CHECK,
 	type Raw,
@@ -172,6 +173,23 @@ async function coachRunOf(body: string | null): Promise<Raw['coachRun']> {
 	return { repo, run: (await res.json()) as RawActionsRun };
 }
 
+/** A file's text at a commit (contents API, raw), or null when it is not there. */
+async function fileAt(path: string, ref: string): Promise<string | null> {
+	const res = await fetch(
+		`https://api.github.com/repos/${repo}/contents/${path}?ref=${encodeURIComponent(ref)}`,
+		{
+			headers: {
+				accept: 'application/vnd.github.raw+json',
+				authorization: `Bearer ${tokens.actions}`,
+				'x-github-api-version': '2022-11-28'
+			}
+		}
+	);
+	if (res.status === 404) return null;
+	if (!res.ok) throw new Error(`GET /contents/${path}@${ref}: ${res.status}`);
+	return res.text();
+}
+
 async function carryOut(call: Call): Promise<void> {
 	const token = tokens[call.token];
 	if (!token) throw new Error(`${call.token === 'app' ? 'APP_TOKEN' : 'GITHUB_TOKEN'} is not set`);
@@ -310,7 +328,7 @@ async function prPass(agentPrs: readonly OpenPr[]): Promise<number> {
 				api<{ check_runs: Raw['checkRuns'] }>(
 					`/commits/${head}/check-runs?filter=latest&check_name=${encodeURIComponent(VERIFY_CHECK)}`
 				),
-				api<{ behind_by: number }>(`/compare/main...${head}`),
+				api<{ behind_by: number; merge_base_commit: { sha: string } }>(`/compare/main...${head}`),
 				all<Raw['reviews'][number]>(`/pulls/${number}/reviews`)
 			]);
 			// Classify only the gate's own finished reviewer runs for this head (zai-quota-gate 5).
@@ -329,9 +347,19 @@ async function prPass(agentPrs: readonly OpenPr[]): Promise<number> {
 				reviewerRuns,
 				closedPrs,
 				comments,
-				quotaSkips,
-				coachRun: await coachRunOf(pr.body)
+				quotaSkips
 			};
+			// A coach PR: the run its footer names, and AGENTS.md on both sides when it changes it,
+			// at the merge base so only the PR's own change is judged (change agent-coach, 3 and 4).
+			raw.coachRun = await coachRunOf(pr.body);
+			const touched = files.flatMap((f) => [f.filename, f.previous_filename]);
+			if (raw.coachRun !== undefined && touched.includes(AGENTS_MD)) {
+				const [base, now] = await Promise.all([
+					fileAt(AGENTS_MD, compare.merge_base_commit.sha),
+					fileAt(AGENTS_MD, head)
+				]);
+				raw.agentsMd = { base, head: now };
+			}
 			const step = prStep(raw, new Date());
 			console.log(step.line);
 			for (const call of step.calls) {

@@ -25,9 +25,7 @@ const GH_AW_MARKER = /<!-- gh-aw-[a-z-]+:[\s\S]*?-->/g;
  * gh-aw appends the footer after the agent's text, so a footer the agent copies into its text is
  * never the last one.
  */
-export function workflowOfBody(
-	body: string | null
-): { workflow: string; runId: number } | null {
+export function workflowOfBody(body: string | null): { workflow: string; runId: number } | null {
 	const text = body ?? '';
 	const ids = [...text.matchAll(WORKFLOW_ID)];
 	const lastId = ids.at(-1);

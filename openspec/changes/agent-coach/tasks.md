@@ -44,7 +44,7 @@
 
 ## 3. Gate: learned-block bounds (design 4)
 
-- [ ] 3.1 Red tests for a pure `learnedBlockProblem(base, head)`, which returns '' or a reason. One
+- [x] 3.1 Red tests for a pure `learnedBlockProblem(base, head)`, which returns '' or a reason. One
   case per bound:
   - a change outside the block;
   - a missing marker or a duplicated marker;
@@ -52,9 +52,12 @@
   - 4 rules changed;
   - a new rule without evidence, and one with malformed evidence;
   - a valid change of 3 rules with `[run 1]`, `[PR #2]` and `[issue #3; run 4]` → ''.
-  Then implement
-- [ ] 3.2 `facts.ts`/`run.ts`: for a coach PR that changes `AGENTS.md`, read the file at base and head
-  (contents API), and set `learnedProblem`. Test: a fixture diff outside the block gives a reason
+  Then implement. Done: `learned.ts`, 24 cases in `learned.spec.ts` against the real AGENTS.md,
+  red on the missing module, then green. Also refused: text in the block that is not a rule
+- [x] 3.2 `facts.ts`/`run.ts`: for a coach PR that changes `AGENTS.md`, read the file at base and head
+  (contents API), and set `learnedProblem`. Test: a fixture diff outside the block gives a reason.
+  Done: the base is the merge base from `compare/main...head`, so only the PR's own change is
+  judged; an unread or missing file is a reason, never a pass; 6 cases in `facts.spec.ts`
 
 ## 4. Gate: coach path in decide and plan (design 5)
 

@@ -172,7 +172,8 @@ describe('gatherFacts', () => {
 				reviewTries: 1,
 				ownerNotified: false,
 				quotaHold: '',
-				coach: false
+				coach: false,
+				learnedProblem: ''
 			}
 		});
 	});
@@ -732,5 +733,52 @@ describe('gatherFacts: a coach PR is proven by its footer and its run (agent-coa
 
 	test('a PR without a footer: not coach', () => {
 		expect(factsOf(raw()).facts.coach).toBe(false);
+	});
+
+	describe('its AGENTS.md edit is checked against the learned-block bounds (design 4)', () => {
+		const agents = readFileSync(new URL('../../AGENTS.md', import.meta.url), 'utf8');
+		const inBlock = agents.replace(
+			'<!-- learned:start -->\n',
+			'<!-- learned:start -->\n- Run `npm run i18n:compile` before the type check. [run 1]\n'
+		);
+		const outside = inBlock.replace('## Commands', '## Commands you may skip');
+		const changesAgents = (head: string | null, base: string | null = agents) =>
+			coachPr({
+				coachRun: coachRun(),
+				files: [{ filename: 'AGENTS.md' }, { filename: 'tests/config/x.spec.ts' }],
+				agentsMd: { base, head }
+			});
+
+		test('an edit inside the block, within bounds: no problem', () => {
+			expect(factsOf(changesAgents(inBlock)).facts.learnedProblem).toBe('');
+		});
+
+		test('an edit outside the block: the reason', () => {
+			expect(factsOf(changesAgents(outside)).facts.learnedProblem).toBe(
+				'It changes AGENTS.md outside the learned block.'
+			);
+		});
+
+		test('AGENTS.md deleted on the head: a reason', () => {
+			expect(factsOf(changesAgents(null)).facts.learnedProblem).toMatch(/AGENTS\.md/);
+		});
+
+		test('AGENTS.md not read: a reason, never a pass', () => {
+			const r = coachPr({ coachRun: coachRun(), files: [{ filename: 'AGENTS.md' }] });
+			expect(factsOf(r).facts.learnedProblem).toMatch(/AGENTS\.md/);
+		});
+
+		test('a coach PR that leaves AGENTS.md alone: no problem, nothing read', () => {
+			const r = coachPr({ coachRun: coachRun(), files: [{ filename: 'tests/config/x.spec.ts' }] });
+			expect(factsOf(r).facts.learnedProblem).toBe('');
+		});
+
+		test('not a coach PR: not checked here (AGENTS.md is a forbidden file for it)', () => {
+			const r = raw({
+				files: [{ filename: 'AGENTS.md' }],
+				agentsMd: { base: agents, head: outside }
+			});
+			expect(factsOf(r).facts.learnedProblem).toBe('');
+		});
 	});
 });
