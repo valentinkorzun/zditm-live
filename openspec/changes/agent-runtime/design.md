@@ -113,6 +113,18 @@ agents for human PRs.
     reviewer's `APPROVE` with `GITHUB_TOKEN` is refused. The default workflow token stays
     read-only.
 
+11. **The gate stops restarting a refused reviewer.** When z.ai refuses calls (429 on the quota,
+    529 overloaded), a PR reviewer run dies in its first turns without a verdict. Its completion
+    wakes the gate, the gate sees no verdict and dispatches the reviewer again: a loop that burns
+    Actions minutes until the outage ends (alerty-pl, 2026-11-25: one gate run started 5 PR
+    reviewers and 6 fixers in 48 minutes, each dead in 3 minutes). Rule, taken from alerty-pl's
+    gate: when the last two PR reviewer runs each ended `failure` in under 8 minutes and the newer
+    ended less than an hour ago, the reviewer counts as refused. `facts.ts` reports it as
+    `reviewerRefused`, and `decide` returns `wait` with the time of the next try instead of
+    `dispatch-review`. An hour after the newer failure the gate dispatches again, so an outage
+    costs at most two dead runs an hour and the gate never stays shut. Like `reviewInProgress`, the
+    fact covers all reviewer runs, because a dispatched run does not name its PR.
+
 ## Risks / Trade-offs
 
 - **The worker and the reviewer are the same model family**, so their mistakes are correlated.

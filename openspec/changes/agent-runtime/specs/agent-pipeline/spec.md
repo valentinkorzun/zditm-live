@@ -116,6 +116,24 @@ rejects its pull request, or when two of its agent pull requests were closed unm
 - **THEN** no third attempt starts, and the issue is labelled `agent-gave-up` and closed with a
   summary of both attempts
 
+### Requirement: Gate stops restarting a refused reviewer
+The gate SHALL NOT dispatch the PR reviewer while it counts as refused: its last two runs each
+failed in under 8 minutes, and the newer ended less than an hour ago. An hour after that failure
+the gate SHALL dispatch it again.
+
+#### Scenario: Provider refuses the reviewer
+- **WHEN** an agent PR has no verdict on its head, and the last two PR reviewer runs each failed
+  in under 8 minutes, the newer 20 minutes ago
+- **THEN** the gate does not dispatch the reviewer and reports when it will try again
+
+#### Scenario: An hour has passed
+- **WHEN** the same two failures exist, but the newer ended more than an hour ago
+- **THEN** the gate dispatches the reviewer
+
+#### Scenario: A slow failure
+- **WHEN** one of the last two PR reviewer runs failed after more than 8 minutes
+- **THEN** the reviewer does not count as refused, and the gate dispatches it
+
 ### Requirement: CI failures on main become agent work
 When CI fails on `main`, an agent SHALL file one issue per distinct cause, with the evidence and
 the suggested fix, labelled `agent`, and start the issue-worker on it.
