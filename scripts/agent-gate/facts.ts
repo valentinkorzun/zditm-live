@@ -1,4 +1,5 @@
 import { isAgentPr, type PrFacts } from './decide.ts';
+import { GATE_LOGIN, isNeedsOwner, isReviewDispatched } from './markers.ts';
 import { verdictFor, verdictReview, type Review } from './verdict.ts';
 
 /** The CI job required on `main` (branch protection); a test keeps it equal to ci.yml. */
@@ -35,16 +36,29 @@ export type RawRun = {
 	run_started_at?: string;
 	updated_at: string;
 };
+/** An issue a PR closes, as GitHub lists it in GraphQL `closingIssuesReferences`. */
+export type RawClosingIssue = {
+	number: number;
+	/** `OPEN` or `CLOSED`. */
+	state: string;
+	labels: { nodes: { name: string }[] };
+};
 export type RawClosedPr = {
 	number: number;
-	body: string | null;
+	/** Numbers of the issues GitHub lists as this PR's closing references. */
+	closingIssues: number[];
 	merged_at: string | null;
 	user: { login: string } | null;
 	labels: { name: string }[];
 };
 
+/** A comment on the PR (`GET issues/{n}/comments`). */
+export type RawComment = { user: { login: string } | null; body: string | null };
+
 export type Raw = {
 	pr: RawPr;
+	/** The issues GitHub closes when this PR merges (design decision 5). */
+	closingIssues: RawClosingIssue[];
 	files: RawFile[];
 	checkRuns: RawCheckRun[];
 	/** Commits on `main` that the head does not have (`GET compare/main...head`). */
@@ -52,6 +66,7 @@ export type Raw = {
 	reviews: RawReview[];
 	reviewerRuns: RawRun[];
 	closedPrs: RawClosedPr[];
+	comments: RawComment[];
 };
 
 /** A PR reviewer run that fails faster than this died on the provider, not on the review. */
@@ -83,10 +98,28 @@ export type Gathered =
 	| { kind: 'facts'; facts: PrFacts; issue: number | null; earlierAttempts: number[] }
 	| { kind: 'unknown'; reason: string };
 
-/** The issue an agent PR closes, from `Closes #N` in its body (design decision 5). */
-export function linkedIssue(body: string | null): number | null {
-	const match = /\bcloses #(\d+)/i.exec(body ?? '');
-	return match ? Number(match[1]) : null;
+const ONE_ISSUE = 'an agent PR must close exactly one open issue labelled agent.';
+
+/**
+ * The issue an agent PR is linked to (design decision 5): GitHub's own closing references, the
+ * issues GitHub closes on merge, never a parse of the agent-written body. It counts only when there
+ * is exactly one, open and labelled `agent`; otherwise `problem` says why there is none.
+ */
+function linkedIssue(closing: readonly RawClosingIssue[]): {
+	issue: number | null;
+	problem: string;
+} {
+	if (closing.length === 0) return { issue: null, problem: `It closes no issue; ${ONE_ISSUE}` };
+	const list = closing.map((i) => `#${i.number}`).join(', ');
+	if (closing.length > 1) return { issue: null, problem: `It closes ${list}; ${ONE_ISSUE}` };
+	const [only] = closing;
+	if (only.state !== 'OPEN') {
+		return { issue: null, problem: `It closes ${list}, which is closed; ${ONE_ISSUE}` };
+	}
+	if (!only.labels.nodes.some((l) => l.name === 'agent')) {
+		return { issue: null, problem: `It closes ${list}, which has no label agent; ${ONE_ISSUE}` };
+	}
+	return { issue: only.number, problem: '' };
 }
 
 function verifyOf(checkRuns: readonly RawCheckRun[]): Pick<PrFacts, 'verify' | 'verifyUrl'> {
@@ -120,7 +153,7 @@ function earlierAttemptsOf(closedPrs: readonly RawClosedPr[], issue: number, sel
 					p.user?.login ?? '',
 					p.labels.map((l) => l.name)
 				) &&
-				linkedIssue(p.body) === issue
+				p.closingIssues.includes(issue)
 		)
 		.map((p) => p.number)
 		.toSorted((a, b) => a - b);
@@ -134,7 +167,11 @@ export function gatherFacts(raw: Raw, now: Date = new Date()): Gathered {
 	}
 	const head = pr.head.sha;
 	const reviews = raw.reviews.map(toReview);
-	const issue = linkedIssue(pr.body);
+	const { issue, problem } = linkedIssue(raw.closingIssues);
+	// Only the gate's own markers count; a forged one can only stop the gate sooner (design 14).
+	const gateNotes = raw.comments
+		.filter((c) => c.user?.login === GATE_LOGIN)
+		.map((c) => c.body ?? '');
 	const refusal = reviewerRefusal(raw.reviewerRuns, now);
 	const earlierAttempts = issue === null ? [] : earlierAttemptsOf(raw.closedPrs, issue, pr.number);
 	return {
@@ -155,7 +192,10 @@ export function gatherFacts(raw: Raw, now: Date = new Date()): Gathered {
 			reviewInProgress: raw.reviewerRuns.some((r) => r.status !== 'completed'),
 			reviewerRefused: refusal.refused,
 			reviewerRetryAt: refusal.retryAt,
-			closedAttempts: earlierAttempts.length
+			closedAttempts: earlierAttempts.length,
+			issueProblem: problem,
+			reviewTries: gateNotes.filter((b) => isReviewDispatched(b, head)).length,
+			ownerNotified: gateNotes.some((b) => isNeedsOwner(b, head))
 		}
 	};
 }

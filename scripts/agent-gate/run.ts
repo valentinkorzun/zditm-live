@@ -9,10 +9,18 @@
  */
 import { execFileSync } from 'node:child_process';
 import { decide, isAgentPr } from './decide.ts';
-import { gatherFacts, VERIFY_CHECK, type Raw, type RawClosedPr, type RawRun } from './facts.ts';
+import {
+	gatherFacts,
+	VERIFY_CHECK,
+	type Raw,
+	type RawClosedPr,
+	type RawClosingIssue,
+	type RawRun
+} from './facts.ts';
 import { plan, type Call } from './plan.ts';
 
 type OpenPr = Raw['pr'] & { user: { login: string } | null; labels: { name: string }[] };
+type RestClosedPr = Omit<RawClosedPr, 'closingIssues'>;
 
 const dryRun = process.argv.includes('--dry-run');
 const repo = process.env.GITHUB_REPOSITORY || repoFromOrigin();
@@ -43,6 +51,75 @@ async function api<T>(
 	if (!res.ok)
 		throw new Error(`${init.method ?? 'GET'} ${path}: ${res.status} ${await res.text()}`);
 	return (res.status === 204 ? undefined : await res.json()) as T;
+}
+
+async function graphql<T>(query: string, variables: Record<string, unknown>): Promise<T> {
+	const res = await fetch('https://api.github.com/graphql', {
+		method: 'POST',
+		headers: {
+			authorization: `Bearer ${tokens.actions}`,
+			'content-type': 'application/json'
+		},
+		body: JSON.stringify({ query, variables })
+	});
+	const json = (await res.json()) as { data?: T; errors?: unknown };
+	if (!res.ok || json.errors || !json.data) {
+		throw new Error(`GraphQL: ${res.status} ${JSON.stringify(json.errors ?? json)}`);
+	}
+	return json.data;
+}
+
+const [owner, name] = repo.split('/');
+
+/**
+ * The issues GitHub closes when PR `number` merges: its closing references (design decision 5).
+ * `first: 10` is enough: more than one already means no linked issue.
+ */
+async function closingIssues(number: number): Promise<RawClosingIssue[]> {
+	type Data = {
+		repository: { pullRequest: { closingIssuesReferences: { nodes: RawClosingIssue[] } } };
+	};
+	const data = await graphql<Data>(
+		`
+			query ($owner: String!, $name: String!, $number: Int!) {
+				repository(owner: $owner, name: $name) {
+					pullRequest(number: $number) {
+						closingIssuesReferences(first: 10) {
+							nodes {
+								number
+								state
+								labels(first: 50) {
+									nodes {
+										name
+									}
+								}
+							}
+						}
+					}
+				}
+			}
+		`,
+		{ owner, name, number }
+	);
+	return data.repository.pullRequest.closingIssuesReferences.nodes;
+}
+
+/** Closed unmerged agent PRs with the numbers of the issues each one would have closed. */
+async function closedAgentPrs(): Promise<RawClosedPr[]> {
+	const closed = (await all<RestClosedPr>('/pulls?state=closed')).filter(
+		(p) =>
+			p.merged_at === null &&
+			isAgentPr(
+				p.user?.login ?? '',
+				p.labels.map((l) => l.name)
+			)
+	);
+	const result: RawClosedPr[] = [];
+	for (const p of closed) {
+		const issues = await closingIssues(p.number);
+		result.push({ ...p, closingIssues: issues.map((i) => i.number) });
+	}
+	return result;
 }
 
 /** Every page of a list endpoint (`per_page=100`). */
@@ -89,14 +166,16 @@ async function main(): Promise<number> {
 			'/actions/workflows/pr-reviewer.lock.yml/runs?per_page=20'
 		)
 	).workflow_runs;
-	const closedPrs = await all<RawClosedPr>('/pulls?state=closed');
+	const closedPrs = await closedAgentPrs();
 
 	let failed = 0;
 	for (const { number } of agentPrs) {
 		try {
 			const pr = await prDetail(number);
 			const head = pr.head.sha;
-			const [files, checks, compare, reviews] = await Promise.all([
+			const [closing, comments, files, checks, compare, reviews] = await Promise.all([
+				closingIssues(number),
+				all<Raw['comments'][number]>(`/issues/${number}/comments`),
 				all<Raw['files'][number]>(`/pulls/${number}/files`),
 				api<{ check_runs: Raw['checkRuns'] }>(
 					`/commits/${head}/check-runs?filter=latest&check_name=${encodeURIComponent(VERIFY_CHECK)}`
@@ -106,12 +185,14 @@ async function main(): Promise<number> {
 			]);
 			const gathered = gatherFacts({
 				pr,
+				closingIssues: closing,
 				files,
 				checkRuns: checks.check_runs,
 				behindBy: compare.behind_by,
 				reviews,
 				reviewerRuns,
-				closedPrs
+				closedPrs,
+				comments
 			});
 			if (gathered.kind === 'unknown') {
 				console.log(`#${number} ${head.slice(0, 7)}: wait (${gathered.reason})`);
@@ -119,7 +200,15 @@ async function main(): Promise<number> {
 			}
 			const action = decide(gathered.facts);
 			const { issue, earlierAttempts } = gathered;
-			const calls = plan(action, { pr: number, head, issue, earlierAttempts });
+			const { reviewTries, ownerNotified } = gathered.facts;
+			const calls = plan(action, {
+				pr: number,
+				head,
+				issue,
+				earlierAttempts,
+				reviewTries,
+				ownerNotified
+			});
 			const why = 'reason' in action ? ` (${action.reason})` : '';
 			console.log(`#${number} ${head.slice(0, 7)}: ${action.kind}${why}`);
 			for (const call of calls) {

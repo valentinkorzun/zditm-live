@@ -1,22 +1,52 @@
 import { describe, expect, test } from 'vitest';
 import { plan, type PlanContext } from './plan.ts';
 
-const ctx: PlanContext = { pr: 5, head: 'bbb2222', issue: 12, earlierAttempts: [] };
+const ctx: PlanContext = {
+	pr: 5,
+	head: 'bbb2222',
+	issue: 12,
+	earlierAttempts: [],
+	reviewTries: 0,
+	ownerNotified: false
+};
 
 describe('plan', () => {
 	test('wait writes nothing', () => {
 		expect(plan({ kind: 'wait', reason: 'Verify is pending.' }, ctx)).toEqual([]);
 	});
 
-	test('dispatch-review starts the PR reviewer for this PR and head', () => {
-		expect(plan({ kind: 'dispatch-review' }, ctx)).toEqual([
+	test('dispatch-review starts the PR reviewer for this PR and head, and marks the try on the PR', () => {
+		expect(plan({ kind: 'dispatch-review' }, { ...ctx, reviewTries: 1 })).toEqual([
 			{
 				token: 'actions',
 				method: 'POST',
 				path: '/actions/workflows/pr-reviewer.lock.yml/dispatches',
 				body: { ref: 'main', inputs: { pr: '5', head: 'bbb2222' } }
+			},
+			{
+				token: 'actions',
+				method: 'POST',
+				path: '/issues/5/comments',
+				body: { body: 'Agent PR gate: reviewer dispatched for bbb2222 (try 2 of 2)' }
 			}
 		]);
+	});
+
+	test('waiting for the owner: say so once on the PR', () => {
+		const action = {
+			kind: 'wait',
+			reason: 'The PR reviewer gave no verdict on this head in 2 tries; the owner decides.',
+			needsOwner: true
+		} as const;
+		const calls = plan(action, ctx);
+		expect(calls.map((c) => [c.token, c.method, c.path])).toEqual([
+			['actions', 'POST', '/issues/5/comments']
+		]);
+		expect(calls[0].body.body).toBe(
+			'Agent PR gate: no reviewer verdict for bbb2222 after 2 tries; this PR needs the owner. ' +
+				'The PR reviewer gave no verdict on this head in 2 tries; the owner decides.'
+		);
+		expect(plan(action, { ...ctx, ownerNotified: true })).toEqual([]);
 	});
 
 	test('update-branch uses the App token, so Verify runs on the new head', () => {

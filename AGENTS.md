@@ -23,6 +23,9 @@ PWA for Szczecin buses and trams on the ZDiTM open API. Read before working:
 
 - An agent PR may change only the paths in `scripts/agent-gate/paths.ts`; the gate sends back any other.
 - The Agent PR gate (`scripts/agent-gate/`, `.github/workflows/agent-pr-gate.yml`) merges agent PRs; agents never merge.
+- Code decides, AI proposes: an agent's write target comes from its trigger, never from the model
+  (`scripts/agent-gate/workflows.spec.ts` fails on `target: "*"`). ci-doctor labels its issues `ci`;
+  only the owner adds `agent`. Only the PR reviewer reads PR diffs (`min-integrity: none`).
 - `.github/workflows/*.lock.yml` are generated from the `.md` beside them by `gh aw compile` (gh-aw v1.4.8);
   never edit them by hand. CI fails when they don't match.
 
