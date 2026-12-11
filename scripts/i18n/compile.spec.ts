@@ -1,4 +1,13 @@
-import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import {
+	cpSync,
+	existsSync,
+	mkdtempSync,
+	readdirSync,
+	readFileSync,
+	rmSync,
+	statSync,
+	writeFileSync
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
@@ -28,6 +37,34 @@ describe('compileTranslations (i18n spec: translations build from pinned local c
 			}
 		}
 		expect(output['runtime.js']).toContain('["en","pl","uk"]');
+	});
+
+	it('writes nothing into project.inlang, so agent-edited settings stay byte for byte', async () => {
+		// A copy: the Vite plugin in this very test run compiles the real project at start.
+		const root = mkdtempSync(join(tmpdir(), 'inlang-'));
+		try {
+			// Only the tracked file, as in a fresh checkout (the rest of project.inlang is gitignored).
+			cpSync(join(PROJECT_PATH, 'settings.json'), join(root, 'project.inlang/settings.json'));
+			cpSync(join(PROJECT_PATH, '../messages'), join(root, 'messages'), { recursive: true });
+			const project = join(root, 'project.inlang');
+			const snapshot = () =>
+				readdirSync(project, { recursive: true, withFileTypes: true })
+					.filter((entry) => entry.isFile())
+					.map((entry) => {
+						const file = join(entry.parentPath, entry.name);
+						return `${file} ${statSync(file).mtimeMs}`;
+					})
+					.sort();
+			const before = snapshot();
+			await new Promise((r) => setTimeout(r, 20));
+
+			const output = await compileTranslations({ project });
+
+			expect(Object.keys(output)).toContain('runtime.js');
+			expect(snapshot()).toEqual(before);
+		} finally {
+			rmSync(root, { recursive: true, force: true });
+		}
 	});
 
 	it('makes no network request', async () => {

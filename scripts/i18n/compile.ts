@@ -12,8 +12,9 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { loadProjectFromDirectory } from '@inlang/sdk';
-import { compileProject } from '@inlang/paraglide-js';
+import type { InlangPlugin } from '@inlang/sdk';
+import { createCatalogLoader } from '@inlang/sdk/catalog';
+import { compileCatalog, type CompilerOptions } from '@inlang/paraglide-js';
 import messageFormat from '@inlang/plugin-message-format';
 import mFunctionMatcher from '@inlang/plugin-m-function-matcher';
 
@@ -22,35 +23,40 @@ export const PROJECT_PATH = fileURLToPath(new URL('../../project.inlang', import
 export const OUTDIR = fileURLToPath(new URL('../../src/lib/paraglide', import.meta.url));
 
 /** The options `npm run i18n:compile` used with the Paraglide CLI before this change. */
-const COMPILER_OPTIONS = {
+const COMPILER_OPTIONS: Omit<CompilerOptions, 'fs' | 'project' | 'outdir'> = {
 	// No locale in the URL: one static index.html serves every language.
 	strategy: ['localStorage', 'preferredLanguage', 'baseLocale'],
 	outputStructure: 'message-modules',
 	emitTsDeclarations: true
-} as const;
+};
 
-/** Compiles the project into file contents keyed by path, without writing them. */
+// Each plugin is typed `InlangPlugin<its own settings>`, which TypeScript will not assign to the
+// SDK's `InlangPlugin` (settings: unknown). The SDK passes the whole project settings, which hold
+// `plugin.inlang.messageFormat`, so widening here is safe.
+const PLUGINS = [messageFormat as InlangPlugin, mFunctionMatcher as InlangPlugin];
+
+/**
+ * Compiles the project into file contents keyed by path, without writing them. The SDK's
+ * read-only catalog loader (the one Paraglide's own compile uses) writes nothing into
+ * `project.inlang`; `loadProjectFromDirectory` would add metadata files and resave the settings.
+ */
 export async function compileTranslations(args: {
 	project: string;
 }): Promise<Record<string, string>> {
-	const project = await loadProjectFromDirectory({
+	const loaded = await createCatalogLoader({
 		path: args.project,
 		fs,
-		providePlugins: [messageFormat, mFunctionMatcher]
-	});
-	try {
-		const errors = await project.errors.get();
-		if (errors.length > 0) {
-			throw new Error(`inlang project has errors:\n${errors.map(String).join('\n')}`);
-		}
-		return await compileProject({
-			project,
-			projectPath: args.project,
-			compilerOptions: COMPILER_OPTIONS
-		});
-	} finally {
-		await project.close();
+		providePlugins: PLUGINS
+	}).load();
+	if (loaded.type !== 'reset') throw new Error('a new catalog loader must start with a reset');
+	if (loaded.diagnostics.length > 0) {
+		throw new Error(`inlang project has errors:\n${loaded.diagnostics.map(String).join('\n')}`);
 	}
+	return await compileCatalog({
+		catalog: { settings: loaded.settings, bundles: [...loaded.bundles] },
+		projectPath: args.project,
+		compilerOptions: COMPILER_OPTIONS
+	});
 }
 
 /**
