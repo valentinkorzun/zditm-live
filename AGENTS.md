@@ -34,8 +34,9 @@ PWA for Szczecin buses and trams on the ZDiTM open API. Read before working:
 
 ## Learned rules
 
-The agent-coach keeps this block from the agents' own runs; the gate checks its bounds (rules only
-inside the markers, at most 20, at most 3 changed per PR, each with its evidence in brackets).
+The agent-coach will keep this block from the agents' own runs (change agent-coach): rules only
+inside the markers, at most 20, at most 3 changed per PR, each with its evidence in brackets. Until
+the gate checks those bounds, it refuses every agent PR that touches this file.
 
 <!-- learned:start -->
 <!-- learned:end -->
