@@ -9,7 +9,7 @@
 
 ## 3. Compile without network (TDD)
 
-- [ ] 3.1 Compile module under `scripts/i18n/`: loads `project.inlang` with `providePlugins` (the two npm plugins), runs Paraglide's `compileProject` with the reference options, `writeOutput` to `src/lib/paraglide`; a test first that compiling the real project yields every message key for `en`, `pl` and `uk`, red before the module exists
+- [x] 3.1 Compile module under `scripts/i18n/`: loads `project.inlang` with `providePlugins` (the two npm plugins), runs Paraglide's `compileProject` with the reference options, `writeOutput` to `src/lib/paraglide`; a test first that compiling the real project yields every message key for `en`, `pl` and `uk`, red before the module exists
 - [ ] 3.2 Remove `modules` from `project.inlang/settings.json` (2.1 turns green); point `npm run i18n:compile` at the new module; a test that the compile makes no network request (for example `fetch` stubbed to throw), red if the SDK still fetches
 - [ ] 3.3 Byte-equality (design 3): compile with the new module and compare `src/lib/paraglide/` with the 1.1 **CLI** reference (`message-modules`); adjust only compiler options (and the absolute project path) until identical; record the result in the commit message
 - [ ] 3.4 Vite plugin replacing `paraglideVitePlugin` in `vite.config.ts` (design 3: Vite now imports the `message-modules` files): compiles in `buildStart`, recompiles when a file under `messages/` or `project.inlang/settings.json` changes; a test for the watch filter (which paths trigger a recompile); the existing browser tests pass unchanged
