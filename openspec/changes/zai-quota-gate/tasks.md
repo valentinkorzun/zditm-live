@@ -1,0 +1,53 @@
+## 1. Quota reading (TDD)
+
+- [ ] 1.1 `scripts/agent-gate/quota.ts`: `parseQuota(answer)` returns `{ percent, resetAt }` from a z.ai
+      monitor answer (the highest `TOKENS_LIMIT` percentage and its `nextResetTime`), or `null` for
+      an unreadable answer or one with no `TOKENS_LIMIT`; `QUOTA_LIMITS` per workflow (worker 80,
+      reviewer 90, CI doctor 70, coach 60). Tests first, red because the module does not exist;
+      fixtures in `scripts/agent-gate/fixtures/zai-quota/`
+
+## 2. Quota step in the z.ai workflows (TDD)
+
+- [ ] 2.1 Guard and behaviour tests in `scripts/agent-gate/workflows.spec.ts`: every workflow that
+      imports `shared/zai.md` has a pre-activation step `zai_quota` whose script is the same in all
+      of them except `LIMIT`, its `LIMIT` is `QUOTA_LIMITS[workflow]`, the key comes only through
+      `env`, and its top-level `if:` requires `zai_quota_result == 'success'` (the issue-worker:
+      and `issue_check_result`). Each workflow's script, run with a fake `curl` printing each 1.1
+      fixture, exits 1 with a notice at or over the limit and 0 otherwise or when unreadable, and
+      agrees with `parseQuota`. Red: no workflow has the step
+- [ ] 2.2 Add the step and the `if:` to `issue-worker.md`, `pr-reviewer.md` and `ci-doctor.md`;
+      `gh aw compile` (v1.4.8); check that each lock has the step in `pre_activation` and the
+      condition on `activation`
+
+## 3. Reviewer hold (TDD)
+
+- [ ] 3.1 `decide`: with `quotaHold` set, where it would dispatch the reviewer it waits with that
+      reason; every other action is unchanged. Tests first
+- [ ] 3.2 `facts.ts` and `run.ts`: the gate reads the quota once per pass with `ZAI_KEY` and sets
+      `quotaHold` when it is at or over the reviewer's limit; `agent-pr-gate.yml` passes
+      `ZAI_KEY: ${{ secrets.ANTHROPIC_API_KEY }}` to the gate step only. A test for the hold text
+      and for no hold without a reading
+
+## 4. Worker re-run (TDD)
+
+- [ ] 4.1 `issue-worker.md`: `run-name: "Issue worker #${{ github.event.issue.number ||
+      inputs.issue }}"`, and a `wake_gate` job as in `pr-reviewer.md`; guard tests for both (the
+      existing `wake_gate` test covers both workflows)
+- [ ] 4.2 `scripts/agent-gate/retry.ts`: `classifyRun` (quota-skipped, z.ai 429, other) from the
+      agent job's conclusion, the pre-activation annotations and the agent log text; tests on real
+      log lines from run 48799868941
+- [ ] 4.3 `pickRerun`: the spec's rule (open `agent` issue with no open agent PR, nothing queued or
+      in progress, newest run for the issue quota-skipped or 429, not named in a PR footer,
+      `run_attempt` < 3, quota read and below the worker's limit; oldest issue first, one per pass).
+      One test per condition, red first
+- [ ] 4.4 `run.ts`: read the open `agent` issues, the issue-worker runs, and for the newest run of
+      each candidate its jobs, annotations and agent log; call `POST /actions/runs/{id}/rerun`.
+      The re-run pass runs even when there is no open agent PR. `--dry-run` prints it
+- [ ] 4.5 `agent-pr-gate.yml`: cron `13,43 * * * *`, with the reason in a comment
+
+## 5. Verify
+
+- [ ] 5.1 `npm run verify` exits 0; the lock files match `gh aw compile`
+- [ ] 5.2 Live, after merge (the owner's): in the next quota hole, a skipped run shows the notice,
+      the gate waits for the reviewer instead of dispatching, and a lost worker run is re-run after
+      the reset
