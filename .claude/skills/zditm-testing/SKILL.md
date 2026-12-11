@@ -31,7 +31,8 @@ npx vite build && npx vitest run --project build tests/build/static-build.spec.t
 - All unit and browser tests: `npm test`. Build tests: `npm run test:build`. Everything CI runs:
   `npm run verify`; trust its exit code.
 - The first browser run needs `npx playwright install chromium`.
-- Build tests read the files in `build/`, so build first; the `server` project never runs them.
+- Build tests check the built app in `build/`, so build first; the `server` project never runs them.
+  Some read its files; others serve it with `vite preview` and open it in Chromium (below).
 
 ## Browser tests (`client`)
 
@@ -56,6 +57,13 @@ Examples to copy from:
 - `src/lib/messages.spec.ts`: read repository files through `new URL('../../', import.meta.url)`.
 - `tests/config/wrangler.spec.ts`: a config file checked as data.
 - `tests/build/static-build.spec.ts`: facts about the built `index.html`.
+- `tests/build/language-switcher.spec.ts`: the built app in a real browser, as a user gets it.
+  `preview` from `vite` serves `build/` on its own port (not 4173), `chromium` from `playwright`
+  opens it, and each test launches and closes its own browser. The prerendered page is on screen
+  before the app starts, so a click can come too early: `holdAppScripts` holds the app's scripts
+  until the test lets them go, to check the page before the app starts, and `untilAppStarted`
+  waits until the app has started before a click. Hold the scripts rather than delay them: a
+  delay can run out on a slow runner.
 
 ## Translations
 
