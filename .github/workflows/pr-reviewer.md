@@ -59,6 +59,25 @@ safe-outputs:
   noop:
     report-as-issue: false
 timeout-minutes: 20
+# Design 15: this run was dispatched with GITHUB_TOKEN, so its completion fires no workflow_run and
+# the gate would not wake. Code, not the model: after the verdict is published (or not), always
+# dispatch the gate, which workflow_dispatch allows from GITHUB_TOKEN. `status-only` keeps the job
+# running when detection fails; it reads no outputs, so a flagged run cannot steer it.
+jobs:
+  wake_gate:
+    needs: [agent, detection, safe_outputs]
+    detection-gate: status-only
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    steps:
+      - name: Wake the Agent PR gate
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: gh workflow run agent-pr-gate.yml
 ---
 
 # PR reviewer
