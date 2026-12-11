@@ -10,6 +10,7 @@
 import { execFileSync } from 'node:child_process';
 import { decide, isAgentPr } from './decide.ts';
 import {
+	gateReviewerRuns,
 	gatherFacts,
 	VERIFY_CHECK,
 	type Raw,
@@ -288,6 +289,12 @@ async function prPass(agentPrs: readonly OpenPr[]): Promise<number> {
 				api<{ behind_by: number }>(`/compare/main...${head}`),
 				all<Raw['reviews'][number]>(`/pulls/${number}/reviews`)
 			]);
+			// Classify only the gate's own finished reviewer runs for this head (zai-quota-gate 5).
+			const quotaSkips: Raw['quotaSkips'] = [];
+			for (const run of gateReviewerRuns(reviewerRuns, number, head)) {
+				const { outcome, notices } = await outcomeOf(run.id);
+				if (outcome === 'quota-skipped') quotaSkips.push({ runId: run.id, notices });
+			}
 			const gathered = gatherFacts({
 				pr,
 				closingIssues: closing,
@@ -297,7 +304,8 @@ async function prPass(agentPrs: readonly OpenPr[]): Promise<number> {
 				reviews,
 				reviewerRuns,
 				closedPrs,
-				comments
+				comments,
+				quotaSkips
 			});
 			if (gathered.kind === 'unknown') {
 				console.log(`#${number} ${head.slice(0, 7)}: wait (${gathered.reason})`);

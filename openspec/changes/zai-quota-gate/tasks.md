@@ -59,7 +59,7 @@
       reading; `run.ts` reads the run's end, notices and log for it. Tests first
 - [x] 6.4 `pr-reviewer.md`: `run-name: "PR reviewer #${{ inputs.pr }} ${{ inputs.head }}"`; guard
       test first; compile
-- [ ] 6.5 Review tries (design 5): `facts.ts` subtracts the gate-started reviewer runs of the PR and
+- [x] 6.5 Review tries (design 5): `facts.ts` subtracts the gate-started reviewer runs of the PR and
       head that the quota skipped, and sets `quotaHold` until the newest one's reset; `run.ts` reads
       the reviewer runs' names, actors, jobs and notices. Tests first
 - [ ] 6.6 `npm run verify` exits 0; the lock files match `gh aw compile`

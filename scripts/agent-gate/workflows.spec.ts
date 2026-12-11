@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, test } from 'vitest';
 import { parseQuota, QUOTA_LIMITS, resetTime, type QuotaWorkflow } from './quota.ts';
+import { reviewerRunName } from './facts.ts';
 import { resetFromNotice } from './retry.ts';
 
 /**
@@ -137,6 +138,10 @@ test('PR reviewer runs carry the PR number and head in the run name (zai-quota-g
 	const source = readFileSync(new URL('pr-reviewer.md', DIR), 'utf8');
 	expect(source.split(/^---$/m)[1] ?? '').toMatch(pattern);
 	expect(readFileSync(new URL('pr-reviewer.lock.yml', DIR), 'utf8')).toMatch(pattern);
+	// the gate finds the run by the same name (facts.ts, zai-quota-gate 5)
+	const template = /^run-name: ['"]?(.*?)['"]?\s*$/m.exec(source)?.[1] ?? '';
+	const named = template.replace('${{ inputs.pr }}', '5').replace('${{ inputs.head }}', 'bbb2222');
+	expect(named).toBe(reviewerRunName(5, 'bbb2222'));
 });
 
 describe('agent workflows: write targets are set by code', () => {

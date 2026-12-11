@@ -4,6 +4,7 @@ import { AGENT_AUTHOR, decide } from './decide.ts';
 import {
 	gatherFacts,
 	reviewerRefusal,
+	reviewerRunName,
 	VERIFY_CHECK,
 	type Raw,
 	type RawCheckRun,
@@ -89,6 +90,7 @@ function raw(overrides: Partial<Raw> = {}): Raw {
 		reviews: [review()],
 		reviewerRuns: [],
 		closedPrs: [],
+		quotaSkips: [],
 		// the gate asked for this head before the default review (10:00) was submitted
 		comments: [marker(HEAD, '2026-12-11T09:50:00Z')],
 		...overrides
@@ -449,5 +451,100 @@ describe("gatherFacts: the gate's review tries on the current head", () => {
 		expect(factsOf(raw({ comments: [told(HEAD)] })).facts.ownerNotified).toBe(true);
 		expect(factsOf(raw({ comments: [told('aaa1111')] })).facts.ownerNotified).toBe(false);
 		expect(factsOf(raw({ comments: [told(HEAD, 'someone')] })).facts.ownerNotified).toBe(false);
+	});
+});
+
+describe('gatherFacts: a reviewer run the quota skipped is not a try (zai-quota-gate 5)', () => {
+	const AT_1430 = new Date('2026-12-11T14:30:00Z');
+	const AT_1446 = new Date('2026-12-11T14:46:00Z');
+	const notice = {
+		title: 'z.ai quota',
+		message: '5-hour quota 93% used, this agent stops at 90%; resets at 14:45 UTC; run skipped'
+	};
+	/** The gate's reviewer run for PR 5 and `head`, ended 14:20; `id` 7 unless given. */
+	const gateRun = (overrides: Partial<RawRun> = {}): RawRun =>
+		reviewerRun('2026-12-11T14:20:00Z', 1, {
+			id: 7,
+			conclusion: 'success',
+			display_title: reviewerRunName(5, HEAD),
+			triggering_actor: { login: 'github-actions[bot]' },
+			...overrides
+		});
+	const skipped = (runId = 7, notices = [notice]) => ({ runId, notices });
+	const comments = [marker(HEAD, '2026-12-11T14:18:00Z')];
+
+	test('the run name the gate looks for', () => {
+		expect(reviewerRunName(5, HEAD)).toBe('PR reviewer #5 bbb2222');
+	});
+
+	test('before the reset: no try counted, and the gate holds with the reset time', () => {
+		const r = raw({ comments, reviews: [], reviewerRuns: [gateRun()], quotaSkips: [skipped()] });
+		const { facts } = factsOf(r, AT_1430);
+		expect(facts.reviewTries).toBe(0);
+		expect(facts.quotaHold).toBe(
+			'The z.ai quota skipped the PR reviewer for bbb2222 (run 7); it resets at 14:45 UTC.'
+		);
+		expect(decide(facts)).toEqual({ kind: 'wait', reason: facts.quotaHold });
+	});
+
+	test('after the reset: no try counted and no hold, so the gate dispatches try 1', () => {
+		const r = raw({ comments, reviews: [], reviewerRuns: [gateRun()], quotaSkips: [skipped()] });
+		const { facts } = factsOf(r, AT_1446);
+		expect([facts.reviewTries, facts.quotaHold]).toEqual([0, '']);
+		expect(decide(facts).kind).toBe('dispatch-review');
+	});
+
+	test('a skip without a reset time holds for 5 hours after the run ended', () => {
+		const r = raw({
+			comments,
+			reviews: [],
+			reviewerRuns: [gateRun()],
+			quotaSkips: [skipped(7, [])]
+		});
+		expect(factsOf(r, new Date('2026-12-11T19:19:00Z')).facts.quotaHold).toContain('19:20 UTC');
+		expect(factsOf(r, new Date('2026-12-11T19:21:00Z')).facts.quotaHold).toBe('');
+	});
+
+	test('a run the reviewer really ran counts as a try', () => {
+		const r = raw({ comments, reviews: [], reviewerRuns: [gateRun()], quotaSkips: [] });
+		expect(factsOf(r, AT_1446).facts.reviewTries).toBe(1);
+	});
+
+	test('a skipped run the owner started by hand does not change the count', () => {
+		const run = gateRun({ triggering_actor: { login: 'the-owner' } });
+		const r = raw({ comments, reviews: [], reviewerRuns: [run], quotaSkips: [skipped()] });
+		const { facts } = factsOf(r, AT_1430);
+		expect([facts.reviewTries, facts.quotaHold]).toEqual([1, '']);
+	});
+
+	test('a skipped run for another head or PR does not change the count', () => {
+		const runs = [
+			gateRun({ id: 7, display_title: reviewerRunName(5, 'aaa1111') }),
+			gateRun({ id: 8, display_title: reviewerRunName(6, HEAD) })
+		];
+		const r = raw({
+			comments,
+			reviews: [],
+			reviewerRuns: runs,
+			quotaSkips: [skipped(7), skipped(8)]
+		});
+		expect(factsOf(r, AT_1430).facts.reviewTries).toBe(1);
+	});
+
+	test('a run still going is not subtracted', () => {
+		const run = gateRun({ status: 'in_progress', conclusion: null });
+		const r = raw({ comments, reviews: [], reviewerRuns: [run], quotaSkips: [skipped()] });
+		expect(factsOf(r, AT_1430).facts.reviewTries).toBe(1);
+	});
+
+	test('more skips than markers: the count stops at 0', () => {
+		const runs = [gateRun({ id: 7 }), gateRun({ id: 8 })];
+		const r = raw({
+			comments,
+			reviews: [],
+			reviewerRuns: runs,
+			quotaSkips: [skipped(7), skipped(8)]
+		});
+		expect(factsOf(r, AT_1446).facts.reviewTries).toBe(0);
 	});
 });

@@ -1,5 +1,6 @@
 import { isAgentPr, type PrFacts } from './decide.ts';
 import { GATE_LOGIN, isNeedsOwner, isReviewDispatched } from './markers.ts';
+import { resumeAt, type Notice } from './retry.ts';
 import { verdictFor, verdictReview, type Review } from './verdict.ts';
 
 /** The CI job required on `main` (branch protection); a test keeps it equal to ci.yml. */
@@ -29,6 +30,11 @@ export type RawReview = {
 	submitted_at?: string;
 };
 export type RawRun = {
+	id?: number;
+	/** The run name: `PR reviewer #<pr> <head>` (pr-reviewer.md `run-name`, zai-quota-gate 5). */
+	display_title?: string;
+	/** Who started this attempt: `github-actions[bot]` for the gate's dispatches. */
+	triggering_actor?: { login: string } | null;
 	status: string;
 	conclusion: string | null;
 	created_at: string;
@@ -71,7 +77,65 @@ export type Raw = {
 	reviewerRuns: RawRun[];
 	closedPrs: RawClosedPr[];
 	comments: RawComment[];
+	/**
+	 * Reviewer runs that the quota step skipped (retry.ts `classifyRun`), with their pre-activation
+	 * notices; run.ts classifies only the runs `gateReviewerRuns` picks (zai-quota-gate 5).
+	 */
+	quotaSkips: { runId: number; notices: Notice[] }[];
 };
+
+/** The run name pr-reviewer.md gives a dispatch for `pr` and `head`; workflows.spec.ts pins it. */
+export function reviewerRunName(pr: number, head: string): string {
+	return `PR reviewer #${pr} ${head}`;
+}
+
+/**
+ * The finished reviewer runs the gate itself dispatched for this PR and head: the run name says
+ * which, and the actor says the gate's token started it. A hand dispatch never matches.
+ */
+export function gateReviewerRuns(
+	runs: readonly RawRun[],
+	pr: number,
+	head: string
+): (RawRun & { id: number })[] {
+	return runs.filter(
+		(r): r is RawRun & { id: number } =>
+			r.id !== undefined &&
+			r.status === 'completed' &&
+			r.display_title === reviewerRunName(pr, head) &&
+			r.triggering_actor?.login === GATE_LOGIN
+	);
+}
+
+/**
+ * Review tries (design decision 14, zai-quota-gate 5): the gate's markers for the head, minus its
+ * runs for that head that the quota skipped, never below 0. Each marker comes with one gate
+ * dispatch, and each such skipped run is one of them, so the difference is the dispatches that
+ * reached a review. `hold` names the newest skip's reset while it is still ahead.
+ */
+function reviewTriesOf(raw: Raw, markers: number, now: Date): { tries: number; hold: string } {
+	const head = raw.pr.head.sha;
+	const skips = gateReviewerRuns(raw.reviewerRuns, raw.pr.number, head)
+		.flatMap((r) => {
+			const skip = raw.quotaSkips.find((s) => s.runId === r.id);
+			return skip ? [{ run: r, notices: skip.notices }] : [];
+		})
+		.toSorted((a, b) => Date.parse(b.run.updated_at) - Date.parse(a.run.updated_at));
+	const tries = Math.max(0, markers - skips.length);
+	const [newest] = skips;
+	if (!newest) return { tries, hold: '' };
+	const at = resumeAt({
+		notices: newest.notices,
+		log: '',
+		endedAt: new Date(newest.run.updated_at)
+	});
+	if (at.getTime() <= now.getTime()) return { tries, hold: '' };
+	const hhmm = at.toISOString().slice(11, 16);
+	return {
+		tries,
+		hold: `The z.ai quota skipped the PR reviewer for ${head} (run ${newest.run.id}); it resets at ${hhmm} UTC.`
+	};
+}
 
 /** A PR reviewer run that fails faster than this died on the provider, not on the review. */
 export const REFUSED_RUN_MS = 8 * 60 * 1000;
@@ -193,6 +257,8 @@ export function gatherFacts(raw: Raw, now: Date = new Date()): Gathered {
 		.filter((c) => c.user?.login === GATE_LOGIN)
 		.map((c) => c.body ?? '');
 	const refusal = reviewerRefusal(raw.reviewerRuns, now);
+	const markers = gateNotes.filter((b) => isReviewDispatched(b, head)).length;
+	const { tries, hold } = reviewTriesOf(raw, markers, now);
 	const earlierAttempts = issue === null ? [] : earlierAttemptsOf(raw.closedPrs, issue, pr.number);
 	return {
 		kind: 'facts',
@@ -207,16 +273,16 @@ export function gatherFacts(raw: Raw, now: Date = new Date()): Gathered {
 			conflicts: pr.mergeable === false,
 			verdict: verdictFor(reviews, head),
 			verdictReason: verdictReview(reviews, head)?.body ?? '',
-			// Dispatch runs carry no PR number (run-name is the workflow name), so any unfinished
-			// PR reviewer run counts, as in alerty-pl's gate: reviews then run one at a time.
+			// Any unfinished PR reviewer run counts, whatever its PR, as in alerty-pl's gate: reviews
+			// then run one at a time (older runs carry no PR in their name).
 			reviewInProgress: raw.reviewerRuns.some((r) => r.status !== 'completed'),
 			reviewerRefused: refusal.refused,
 			reviewerRetryAt: refusal.retryAt,
 			closedAttempts: earlierAttempts.length,
 			issueProblem: problem,
-			reviewTries: gateNotes.filter((b) => isReviewDispatched(b, head)).length,
+			reviewTries: tries,
 			ownerNotified: gateNotes.some((b) => isNeedsOwner(b, head)),
-			quotaHold: ''
+			quotaHold: hold
 		}
 	};
 }
