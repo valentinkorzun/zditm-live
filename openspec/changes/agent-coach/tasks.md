@@ -1,6 +1,6 @@
 ## 1. First lesson: testing skill (design 1; can ship alone)
 
-- [ ] 1.1 Red test in the `server` project (`tests/config/skills.spec.ts`): every repository path named
+- [x] 1.1 Red test in the `server` project (`tests/config/skills.spec.ts`): every repository path named
   in backticks in `.claude/skills/*/SKILL.md` exists; see it fail on a fixture skill that names a
   missing file, for that reason
 - [ ] 1.2 Red test (in `scripts/agent-gate/paths.spec.ts`): `forbiddenFiles` refuses
