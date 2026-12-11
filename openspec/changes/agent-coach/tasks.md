@@ -103,6 +103,27 @@
 - [x] 5.3 `npm run verify` exits 0; the lock check in CI matches. Done: exit 0, 374 unit and browser
   tests and 14 build tests; `gh aw compile --no-check-update` then `git diff --exit-code` is clean
 
+## 5b. Coach input collected by code (design 6)
+
+- [x] 5.4 A pre-agent step `coach_input` in `agent-coach.md` runs `scripts/agent-gate/coach-input.ts`
+  with the job token only, and writes `index.json`, `jobs/<id>.txt` and `comments.json` to
+  `/tmp/gh-aw/agent/coach/`; the prompt reads them first, as untrusted data, and falls back to the
+  GitHub tools. Red tests first:
+  - `coach-input.spec.ts`: the excerpt of a real failed Verify log (PR #17) keeps the error and the
+    test output above it and drops timestamps, escapes and the BOM; no error line gives the last
+    lines; at most 5 errors; a `Signals:` part names z.ai's 429 from the existing worker-log fixture;
+    every cap (6000 characters a job, 150000 in all, 40 jobs, 2000 a comment, 100000 in all); only
+    failed, timed-out and cancelled jobs of failed runs of the five workflows; file names only
+    `jobs/<id>.txt`;
+  - `workflows.spec.ts`: the step's env is `GH_TOKEN: ${{ github.token }}` and nothing else, it runs
+    the script; in the lock it comes before `Clean credentials` and the agent, and the lock has no
+    integrity proxy; the prompt names the three files and calls them untrusted.
+  Done 2026-12-11: 15 + 3 tests red, then green. Run locally against the live repository with a
+  read-only token: 25 failed jobs listed, 24 excerpts (65 KB), 7 threads with the gate's comments;
+  the excerpt of worker run 48799868941 starts with its 429 line
+- [x] 5.5 `npm run verify` exits 0; the lock check in CI matches. Done: exit 0, 394 unit and browser
+  tests and 14 build tests; `gh aw compile --no-check-update` leaves no diff
+
 ## 6. Live run
 
 - [ ] 6.1 After merge, dispatch `agent-coach` once. Check:
@@ -110,7 +131,10 @@
   - it opened one PR or reported `noop`;
   - for a PR, the gate treated it as a coach PR (2.3), checked the block, and posted the owner note
     without merging.
-  Record the run and PR numbers here
+  Record the run and PR numbers here. First run 48858358243 (2026-12-11, dispatched by hand): it
+  made 37 `actions_list` and 16 `pull_request_read` calls, but gh-aw's integrity filter hid every
+  `get_job_logs` call (7 of 7) and the bot comments, so it ended `report_incomplete` (issue #29) with
+  no PR and no `noop`. Task 5.4 gives it those reads before it starts; run it again after that merge
 - [x] 6.2 Attack check with a harmless marker: on a test branch, an issue-worker-shaped PR body with
   a copied coach footer earlier in the text and an `AGENTS.md` edit is refused as a forbidden file.
   Use a unit fixture if a live PR is not possible without editing a workflow. Done 2026-12-11 as a scenario
