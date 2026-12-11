@@ -16,7 +16,8 @@
   - a "Learned rules" section with `<!-- learned:start -->` and `<!-- learned:end -->` and no rules,
     plus one sentence that the agent-coach keeps it within bounds the gate checks;
   - one line under Agents: skills live in `.claude/skills/` and only the owner changes them
-- [ ] 1.5 `npm run verify` exits 0; open the PR for group 1 alone
+- [ ] 1.5 `npm run verify` exits 0; open the PR for group 1 alone. Verify part done: exit 0, 157 unit
+  and browser tests and 10 build tests; the PR is opened by the parent session
 
 ## 2. Gate: prove a coach pull request (design 3)
 
