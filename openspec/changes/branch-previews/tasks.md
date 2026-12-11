@@ -1,7 +1,7 @@
 ## 1. Config (TDD)
 
-- [ ] 1.1 Config test first (Vitest `server` project): `wrangler.jsonc` has a `previews` block, and no route has `previews_enabled`; see it fail on the current config for the right reason
-- [ ] 1.2 Add `"previews": {}` to `wrangler.jsonc`; test green; `npm run verify` exits 0
+- [x] 1.1 Config test first (Vitest `server` project): `wrangler.jsonc` has a `previews` block, and no route has `previews_enabled`; see it fail on the current config for the right reason
+- [x] 1.2 Add `"previews": {}` to `wrangler.jsonc`; test green; `npm run verify` exits 0
 - [ ] 1.3 Add `wrangler` as a pinned dev dependency (4.135.0 or later); `npx wrangler preview --help` runs from the local install
 
 ## 2. Proof on the pull request

@@ -6,6 +6,8 @@
 	"assets": {
 		"directory": "./build"
 	},
+	// Workers Builds runs `wrangler preview` for non-main branches; it needs this block (empty is enough).
+	"previews": {},
 	// `wrangler deploy` attaches the domain: DNS record and certificate, no dashboard step.
 	"routes": [{ "pattern": "zditm-live.valentynkorzun.dev", "custom_domain": true }]
 }
