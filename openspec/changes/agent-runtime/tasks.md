@@ -30,7 +30,7 @@
 - [x] 3.12 Scenario replay (design 17): a harness over `scripts/agent-gate/fixtures/scenarios/*.json` replays recorded timelines through the composition run.ts uses and asserts each step's action and writes; scenarios PR #7 (moved approval), PR #17 (Verify fails, send-back), PR #19 (timeout without verdict and the wake race), worker run 48799868941 (429, re-run after reset plus margin); each past bug shown red on the code that had it
 - [x] 3.13 Diff before the agent (design 18): `pr-reviewer.md` step writes `pr.json`, `pr.diff`, `files.txt` (or `head-moved.txt`) under `/tmp/gh-aw/agent/review/` from the dispatched PR and head, inputs only through `env`; the prompt reads them first as data; tools and integrity unchanged; guard tests first
 - [x] 3.14 Reviewer guide (design 19): owner-only skill `.claude/skills/zditm-review/SKILL.md`, short, real paths (checked by `tests/config/skills.spec.ts`); the reviewer prompt points to it
-- [ ] 3.15 Thinking and timeout (design 20): record what was checked and what was not; change no engine setting that cannot be verified; the reviewer's timeout is the owner's decision
+- [x] 3.15 Thinking and timeout (design 20): record what was checked and what was not; change no engine setting that cannot be verified; the reviewer's timeout is the owner's decision. Done 2026-12-11: recorded in design 20; no engine setting changed (`MAX_THINKING_TOKENS` and `API_TIMEOUT_MS` not verified against z.ai); timeout stays 20 minutes until the owner decides
 
 ## 4. Agents
 
