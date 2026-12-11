@@ -21,7 +21,7 @@
 
 ## 3. Reviewer hold (TDD)
 
-- [ ] 3.1 `decide`: with `quotaHold` set, where it would dispatch the reviewer it waits with that
+- [x] 3.1 `decide`: with `quotaHold` set, where it would dispatch the reviewer it waits with that
       reason; every other action is unchanged. Tests first
 - [ ] 3.2 `facts.ts` and `run.ts`: the gate reads the quota once per pass with `ZAI_KEY` and sets
       `quotaHold` when it is at or over the reviewer's limit; `agent-pr-gate.yml` passes
