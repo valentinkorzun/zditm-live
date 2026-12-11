@@ -17,7 +17,7 @@
 
 - [x] 3.1 `scripts/agent-gate/run.ts`: list agent PRs (author `zditm-live-agents[bot]` + label `agent`), gather facts via REST, run `decide`, carry out the action (merge squash and `update-branch` with the App token; dispatch `pr-reviewer` (inputs `pr`, `head`) / `issue-worker` (input `issue`) with `GITHUB_TOKEN`; comment, label, close); `--dry-run` prints actions only
 - [x] 3.2 `.github/workflows/agent-pr-gate.yml`: triggers `workflow_run` (CI, PR reviewer), schedule every 30 min, `workflow_dispatch`; mints the App token with `actions/create-github-app-token`; one concurrency group; minimal permissions
-- [ ] 3.3 Dry-run `run.ts` locally against the repo with no agent PRs open; it reports nothing to do and exits 0
+- [x] 3.3 Dry-run `run.ts` locally against the repo with no agent PRs open; it reports nothing to do and exits 0
 
 ## 4. Agents
 
