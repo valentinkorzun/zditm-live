@@ -61,7 +61,8 @@ alerty-pl, the model for this talk, has a coach (`agent-coach.md`) and a gate (`
      context until needed, unlike `AGENTS.md`.
 
 2. **Coach workflow `.github/workflows/agent-coach.md`.**
-   - Triggers: `schedule` (weekly, Sunday) and `workflow_dispatch`.
+   - Triggers: `schedule` (Sunday 12:05 UTC, as alerty; weekend leaves the z.ai quota free) and
+     `workflow_dispatch`. Owner's choice, 2026-12-11.
    - Engine, model and fallbacks as the issue-worker (`claude` on z.ai, `glm-5.4`), with its quota
      handling (`imports` of the shared z.ai file if one exists, else the same env).
    - Tools:
@@ -119,7 +120,8 @@ alerty-pl, the model for this talk, has a coach (`agent-coach.md`) and a gate (`
        head;
      - at most 20 rules in the head block;
      - at most 3 rules added, changed or removed, counted as the symmetric difference of the base
-       and head rule sets;
+       and head rule sets (the owner chose to let the coach change and remove rules, not only add:
+       the owner merges every coach PR, and without removal the block would fill up at 20);
      - every added or changed rule ends with bracketed evidence, matching
        `\[(?:run \d+|PR #\d+|issue #\d+)(?:[,;] (?:run \d+|PR #\d+|issue #\d+))*\]$`.
    - A pure function in its own file, unit-tested on strings; `facts.ts` feeds it the two texts.
@@ -142,8 +144,7 @@ alerty-pl, the model for this talk, has a coach (`agent-coach.md`) and a gate (`
    - alerty's gate merges coach PRs like any other after the reviewer approves.
    - We differ: a wrong learned rule misleads every later run, and our history is too short to trust
      the reviewer on rule text.
-   - Revisit: after a few weeks of coach PRs, consider gate merge after a reviewer approval for PRs
-     that change only `tests/**`.
+   - No later auto-merge: the owner decided (2026-12-11) that only the owner merges coach PRs.
 
 ## Risks / Trade-offs
 
@@ -166,9 +167,9 @@ alerty-pl, the model for this talk, has a coach (`agent-coach.md`) and a gate (`
    that knows it.
 3. Ship the workflow; dispatch it once by hand and watch the gate.
 4. When `agent-runtime` is archived, the `agent-pipeline` requirement "Agent pull requests change
-   allowed paths only" names `AGENTS.md` as forbidden without exception. Add one sentence there
-   pointing to the `agent-coach` exception, or archive this change after `agent-runtime` and adjust
-   the main spec in the same step.
+   allowed paths only" names `AGENTS.md` as forbidden without exception. Owner's choice: archive
+   `agent-runtime` first, then archive this change and adjust that requirement of the main spec in
+   the same step.
 
 Rollback: disable the `agent-coach` workflow. Without a proven coach PR, the gate's new path is
 never taken.
