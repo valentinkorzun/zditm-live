@@ -18,6 +18,7 @@ import {
 	type RawRun
 } from './facts.ts';
 import { plan, type Call } from './plan.ts';
+import { parseQuota, resetTime, type Quota } from './quota.ts';
 
 type OpenPr = Raw['pr'] & { user: { login: string } | null; labels: { name: string }[] };
 type RestClosedPr = Omit<RawClosedPr, 'closingIssues'>;
@@ -141,6 +142,24 @@ async function prDetail(number: number): Promise<Raw['pr']> {
 	return api<Raw['pr']>(`/pulls/${number}`);
 }
 
+/**
+ * The z.ai account's quota, or null without `ZAI_KEY` or a readable answer (change zai-quota-gate,
+ * decision 4). The key goes only to z.ai's free monitor endpoint.
+ */
+async function readQuota(): Promise<Quota | null> {
+	const key = process.env.ZAI_KEY;
+	if (!key) return null;
+	try {
+		const res = await fetch('https://api.z.ai/api/monitor/usage/quota/limit', {
+			headers: { authorization: key },
+			signal: AbortSignal.timeout(20_000)
+		});
+		return res.ok ? parseQuota(await res.text()) : null;
+	} catch {
+		return null;
+	}
+}
+
 async function carryOut(call: Call): Promise<void> {
 	const token = tokens[call.token];
 	if (!token) throw new Error(`${call.token === 'app' ? 'APP_TOKEN' : 'GITHUB_TOKEN'} is not set`);
@@ -167,6 +186,12 @@ async function main(): Promise<number> {
 		)
 	).workflow_runs;
 	const closedPrs = await closedAgentPrs();
+	const quota = await readQuota();
+	console.log(
+		quota
+			? `z.ai quota: ${quota.percent}% used, resets at ${resetTime(quota)} UTC.`
+			: 'z.ai quota: no reading.'
+	);
 
 	let failed = 0;
 	for (const { number } of agentPrs) {
@@ -192,7 +217,8 @@ async function main(): Promise<number> {
 				reviews,
 				reviewerRuns,
 				closedPrs,
-				comments
+				comments,
+				quota
 			});
 			if (gathered.kind === 'unknown') {
 				console.log(`#${number} ${head.slice(0, 7)}: wait (${gathered.reason})`);

@@ -91,9 +91,25 @@ function raw(overrides: Partial<Raw> = {}): Raw {
 		closedPrs: [],
 		// the gate asked for this head before the default review (10:00) was submitted
 		comments: [marker(HEAD, '2026-12-11T09:50:00Z')],
+		quota: null,
 		...overrides
 	};
 }
+
+describe('gatherFacts: the z.ai quota holds the reviewer (zai-quota-gate 5)', () => {
+	const quota = (percent: number) => ({ percent, resetAt: new Date('2026-12-11T14:45:30Z') });
+
+	test("at the reviewer's limit: the hold names the quota", () => {
+		expect(factsOf(raw({ quota: quota(95) })).facts.quotaHold).toBe(
+			'The z.ai quota is 95% used; the pr-reviewer stops at 90%. It resets at 14:45 UTC.'
+		);
+	});
+
+	test('below it, or with no reading: no hold', () => {
+		expect(factsOf(raw({ quota: quota(85) })).facts.quotaHold).toBe('');
+		expect(factsOf(raw({ quota: null })).facts.quotaHold).toBe('');
+	});
+});
 
 function factsOf(r: Raw, now: Date = NOW) {
 	const gathered = gatherFacts(r, now);
@@ -166,7 +182,8 @@ describe('gatherFacts', () => {
 				closedAttempts: 0,
 				issueProblem: '',
 				reviewTries: 1,
-				ownerNotified: false
+				ownerNotified: false,
+				quotaHold: ''
 			}
 		});
 	});

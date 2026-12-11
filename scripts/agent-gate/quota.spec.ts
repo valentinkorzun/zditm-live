@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, test } from 'vitest';
-import { parseQuota, QUOTA_LIMITS } from './quota.ts';
+import { parseQuota, QUOTA_LIMITS, quotaHold } from './quota.ts';
 
 const fixture = (name: string) =>
 	readFileSync(new URL(`fixtures/zai-quota/${name}`, import.meta.url), 'utf8');
@@ -33,6 +33,24 @@ describe('parseQuota', () => {
 			data: { limits: [{ type: 'TOKENS_LIMIT', percentage: 'lots', nextResetTime: 1 }] }
 		});
 		expect(parseQuota(odd)).toBeNull();
+	});
+});
+
+describe('quotaHold: the reviewer waits at its limit (design decision 5)', () => {
+	const at = (percent: number) => ({ percent, resetAt: new Date('2026-12-11T14:45:30Z') });
+
+	test('at or over the limit: the reason names the share, the limit and the reset', () => {
+		expect(quotaHold(at(90), 'pr-reviewer')).toBe(
+			'The z.ai quota is 90% used; the pr-reviewer stops at 90%. It resets at 14:45 UTC.'
+		);
+	});
+
+	test('below the limit: no hold', () => {
+		expect(quotaHold(at(89), 'pr-reviewer')).toBe('');
+	});
+
+	test('no reading: no hold', () => {
+		expect(quotaHold(null, 'pr-reviewer')).toBe('');
 	});
 });
 

@@ -63,4 +63,6 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ github.token }}
           APP_TOKEN: ${{ steps.app-token.outputs.token }}
+          # read only by readQuota in run.ts, sent only to z.ai's monitor endpoint (zai-quota-gate 4)
+          ZAI_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
         run: node scripts/agent-gate/run.ts

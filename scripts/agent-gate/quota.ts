@@ -47,6 +47,16 @@ export function parseQuota(answer: string): Quota | null {
 	return best;
 }
 
+/**
+ * Why `workflow` must not start now, or '' when the quota is below its limit or unread (design
+ * decision 5): with no reading the gate acts as before.
+ */
+export function quotaHold(quota: Quota | null, workflow: QuotaWorkflow): string {
+	const limit = QUOTA_LIMITS[workflow];
+	if (quota === null || quota.percent < limit) return '';
+	return `The z.ai quota is ${quota.percent}% used; the ${workflow} stops at ${limit}%. It resets at ${resetTime(quota)} UTC.`;
+}
+
 /** `HH:MM` UTC of a reset, for notices and gate logs. */
 export function resetTime(quota: Quota): string {
 	return quota.resetAt.toISOString().slice(11, 16);
