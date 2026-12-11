@@ -132,6 +132,12 @@ body. The gate SHALL NOT merge pull requests that people opened.
 - **WHEN** the reviewer approved an earlier commit but not the current head
 - **THEN** the gate does not merge and waits for a verdict on the current head
 
+#### Scenario: GitHub moves an approval to a newer head
+- **WHEN** the reviewer approved one commit, the branch then got a new head (for example the gate
+  updated it from `main`), and GitHub reports the same approval on the new head
+- **THEN** the gate does not count it, because it was submitted before the gate asked for a review
+  of the new head, and it dispatches the reviewer for the new head
+
 #### Scenario: Branch behind main
 - **WHEN** every other check holds but the branch is behind `main`
 - **THEN** the gate updates the branch, Verify runs again, and the gate decides on the new head

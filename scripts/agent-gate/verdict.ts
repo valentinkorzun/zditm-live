@@ -1,7 +1,8 @@
 /**
  * The PR reviewer agent posts its verdict as a review by `github-actions[bot]` (design decision 3):
  * APPROVED = approve, CHANGES_REQUESTED = changes, CHANGES_REQUESTED whose body starts `Reject:` =
- * reject. Only verdicts on the current head commit count.
+ * reject. Only verdicts on the current head commit count; facts.ts also drops any submitted before
+ * the gate asked for a review of that head (design decision 3).
  */
 export const REVIEWER = 'github-actions[bot]';
 
