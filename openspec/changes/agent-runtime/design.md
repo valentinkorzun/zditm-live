@@ -62,8 +62,9 @@ agents for human PRs.
    scripts/agent-gate/run.ts` (Node 24 runs TypeScript directly). `decide.ts` is a pure function:
    facts about one PR in, one action out (`wait`, `dispatch-review`, `update-branch`, `merge`,
    `send-back`, `give-up`). It is unit-tested in Vitest's `server` project. `run.ts` only reads
-   facts from the GitHub REST API and carries out the action. Triggers: `workflow_run` of CI and PR
-   reviewer (completed), a schedule every 30 minutes as a safety net, and `workflow_dispatch`. A
+   facts from the GitHub REST API and carries out the action. Triggers: `workflow_run` of CI
+   (completed), `workflow_dispatch` (the PR reviewer's wake-up, decision 15), and a schedule every
+   30 minutes as a second safety net. A
    single concurrency group, so that two gate runs never act on one PR.
    An agent PR is one authored by `zditm-live-agents[bot]` with the label `agent`; the gate never
    touches other PRs. The gate mints an App token (`actions/create-github-app-token`) for
@@ -98,7 +99,7 @@ agents for human PRs.
                                                           dispatch ┌──────┴──────┐
                                                                    ▼             ▼
                                                              pr-reviewer     merge / close
-                                                             (verdict) ──workflow_run──▶ gate
+                                                             (verdict) ──dispatch───────▶ gate
    ```
    The issue-worker triggers on `issues: labeled` with `names: [agent]` and on `workflow_dispatch`
    with an `issue` input. Both paths pass one pre-activation step (code, before the agent) that
@@ -184,6 +185,20 @@ agents for human PRs.
     author is `github-actions[bot]`, which other workflows can also write as; a forged marker can
     only lower the count left, so it stops the gate sooner (fail closed) and never keeps it going.
     The comments also show the owner in the PR what the gate did.
+
+15. **The PR reviewer wakes the gate itself.** The gate dispatches the reviewer with
+    `GITHUB_TOKEN`, so the reviewer's run belongs to `github-actions[bot]`, and its completion
+    fires no `workflow_run`: the gate's trigger on "PR reviewer completed" never fired. On
+    2026-12-11 the reviewer approved PR #7 at 11:12 and no gate run followed; the 30-minute
+    schedule had not run once in about 90 minutes of the gate being enabled. The fix is code,
+    not a model: the reviewer workflow ends with a job that always runs, after the verdict is
+    published, and dispatches the gate with `GITHUB_TOKEN` (`actions: write` in that job only).
+    `workflow_dispatch` is the exception to the `GITHUB_TOKEN` rule, so the gate starts. The
+    dead `workflow_run` trigger on PR reviewer is removed so the workflow does not promise it.
+    alerty-pl knows both gaps ("reruns made with GITHUB_TOKEN fire no workflow_run, and GitHub
+    skips schedules for hours at times") and has its gate wait up to 40 minutes for the reviewer
+    inside one run. Rejected here: it holds a runner while the model works. Also rejected:
+    dispatching the reviewer with the App token, which would add Actions permission to the App.
 
 ## Risks / Trade-offs
 
