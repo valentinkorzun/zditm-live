@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { compileTranslations, PROJECT_PATH } from './compile.ts';
 
 const LOCALES = ['en', 'pl', 'uk'] as const;
@@ -25,5 +25,19 @@ describe('compileTranslations (i18n spec: translations build from pinned local c
 			}
 		}
 		expect(output['runtime.js']).toContain('["en","pl","uk"]');
+	});
+
+	it('makes no network request', async () => {
+		const fetch = vi.fn(async (input: unknown) => {
+			throw new Error(`network is off in this test: ${String(input)}`);
+		});
+		vi.stubGlobal('fetch', fetch);
+		try {
+			const output = await compileTranslations({ project: PROJECT_PATH });
+			expect(Object.keys(output).length).toBeGreaterThan(0);
+		} finally {
+			vi.unstubAllGlobals();
+		}
+		expect(fetch.mock.calls.map(([url]) => String(url))).toEqual([]);
 	});
 });
