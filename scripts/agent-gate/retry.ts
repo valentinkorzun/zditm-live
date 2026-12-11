@@ -2,8 +2,6 @@
  * Re-run of an issue-worker run that the z.ai quota stopped (change zai-quota-gate, decision 6).
  * Pure functions over what GitHub reports; run.ts reads the facts and makes the call.
  */
-import { QUOTA_LIMITS, type Quota } from './quota.ts';
-
 /** GitHub's own attempt count caps the re-runs: the first run and two more. */
 export const MAX_RUN_ATTEMPTS = 3;
 
@@ -61,6 +59,8 @@ export type WorkerRun = {
 	status: string;
 	run_attempt: number;
 	created_at: string;
+	/** For a completed run, about when it ended: the time a missing reset is counted from. */
+	updated_at: string;
 };
 
 export type Candidate = { issue: number; run: WorkerRun };
@@ -110,22 +110,22 @@ export function rerunCandidates(input: {
 
 /**
  * The one run to re-run this pass, or null: the first candidate the quota stopped that sent no PR,
- * once the gate reads the quota below the worker's limit (design decision 6).
+ * once its reset time (`resumeAt`, read from the run itself) has passed (design decisions 4, 6).
  */
 export function pickRerun(input: {
-	candidates: readonly (Candidate & { outcome: RunOutcome })[];
+	candidates: readonly (Candidate & { outcome: RunOutcome; resumeAt: Date })[];
 	/** Run ids named in agent PR footers (`gh-aw-agentic-workflow … id: N`): they sent a PR. */
 	footerRunIds: readonly number[];
-	quota: Quota | null;
+	now: Date;
 }): { issue: number; runId: number; reason: string } | null {
-	const { quota } = input;
-	if (quota === null || quota.percent >= QUOTA_LIMITS['issue-worker']) return null;
 	for (const c of input.candidates) {
 		if (c.outcome === 'other' || input.footerRunIds.includes(c.run.id)) continue;
+		if (c.resumeAt.getTime() > input.now.getTime()) continue;
+		const reset = c.resumeAt.toISOString().slice(0, 16).replace('T', ' ');
 		return {
 			issue: c.issue,
 			runId: c.run.id,
-			reason: `${c.run.display_title} (run ${c.run.id}, attempt ${c.run.run_attempt}) stopped on the z.ai quota (${c.outcome}); the quota is ${quota.percent}% used.`
+			reason: `${c.run.display_title} (run ${c.run.id}, attempt ${c.run.run_attempt}) stopped on the z.ai quota (${c.outcome}); its reset was ${reset} UTC.`
 		};
 	}
 	return null;

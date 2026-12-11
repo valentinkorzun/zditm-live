@@ -84,10 +84,9 @@ const run = (id: number, issueNumber: number, over: Partial<WorkerRun> = {}): Wo
 	status: 'completed',
 	run_attempt: 1,
 	created_at: '2026-12-11T14:12:00Z',
+	updated_at: '2026-12-11T14:25:23Z',
 	...over
 });
-
-const resetAt = new Date('2026-12-11T19:45:00Z');
 
 describe('rerunCandidates: the newest run of each stuck agent issue', () => {
 	test('an open agent issue without an open PR: its newest run', () => {
@@ -139,77 +138,53 @@ describe('rerunCandidates: the newest run of each stuck agent issue', () => {
 	});
 });
 
-describe('pickRerun: one run per pass, only after the quota is back', () => {
-	const stuck = (outcome: 'quota-skipped' | 'zai-429' | 'other', id = 2, n = 14) => ({
+describe('pickRerun: one run per pass, only after the run reset time', () => {
+	const reset = new Date('2026-12-11T14:45:30Z');
+	const after = new Date('2026-12-11T14:46:00Z');
+	const stuck = (outcome: 'quota-skipped' | 'zai-429' | 'other', id = 2, n = 14, at = reset) => ({
 		issue: n,
 		run: run(id, n),
-		outcome
+		outcome,
+		resumeAt: at
 	});
 
-	test('a run that died on 429, quota below the worker limit: re-run it', () => {
-		expect(
-			pickRerun({
-				candidates: [stuck('zai-429')],
-				footerRunIds: [],
-				quota: { percent: 10, resetAt }
-			})
-		).toEqual({
+	test('a run that died on 429, after its reset: re-run it', () => {
+		expect(pickRerun({ candidates: [stuck('zai-429')], footerRunIds: [], now: after })).toEqual({
 			issue: 14,
 			runId: 2,
 			reason:
-				'Issue worker #14 (run 2, attempt 1) stopped on the z.ai quota (zai-429); the quota is 10% used.'
+				'Issue worker #14 (run 2, attempt 1) stopped on the z.ai quota (zai-429); its reset was 2026-12-11 14:45 UTC.'
 		});
 	});
 
 	test('a quota-skipped run is re-run too', () => {
 		expect(
-			pickRerun({
-				candidates: [stuck('quota-skipped')],
-				footerRunIds: [],
-				quota: { percent: 79, resetAt }
-			})?.runId
+			pickRerun({ candidates: [stuck('quota-skipped')], footerRunIds: [], now: after })?.runId
 		).toBe(2);
 	});
 
-	test("the quota still at the worker's limit: nothing", () => {
-		expect(
-			pickRerun({
-				candidates: [stuck('zai-429')],
-				footerRunIds: [],
-				quota: { percent: 80, resetAt }
-			})
-		).toBeNull();
-	});
-
-	test('no quota reading: nothing', () => {
-		expect(pickRerun({ candidates: [stuck('zai-429')], footerRunIds: [], quota: null })).toBeNull();
+	test('before the reset time: nothing', () => {
+		const before = new Date('2026-12-11T14:45:00Z');
+		expect(pickRerun({ candidates: [stuck('zai-429')], footerRunIds: [], now: before })).toBeNull();
 	});
 
 	test('a run that failed for another reason: nothing', () => {
-		expect(
-			pickRerun({ candidates: [stuck('other')], footerRunIds: [], quota: { percent: 10, resetAt } })
-		).toBeNull();
+		expect(pickRerun({ candidates: [stuck('other')], footerRunIds: [], now: after })).toBeNull();
 	});
 
 	test('a run named in an agent PR footer already sent its PR: nothing', () => {
-		expect(
-			pickRerun({
-				candidates: [stuck('zai-429')],
-				footerRunIds: [2],
-				quota: { percent: 10, resetAt }
-			})
-		).toBeNull();
+		expect(pickRerun({ candidates: [stuck('zai-429')], footerRunIds: [2], now: after })).toBeNull();
 	});
 
 	test('the first qualifying candidate wins, the rest wait for the next pass', () => {
+		const later = new Date('2026-12-11T16:00:00Z');
 		const candidates = [
 			stuck('other', 1, 9),
-			stuck('quota-skipped', 2, 14),
-			stuck('zai-429', 3, 15)
+			stuck('quota-skipped', 2, 14, later),
+			stuck('zai-429', 3, 15),
+			stuck('zai-429', 4, 16)
 		];
-		expect(
-			pickRerun({ candidates, footerRunIds: [], quota: { percent: 10, resetAt } })?.issue
-		).toBe(14);
+		expect(pickRerun({ candidates, footerRunIds: [], now: after })?.issue).toBe(15);
 	});
 });
 

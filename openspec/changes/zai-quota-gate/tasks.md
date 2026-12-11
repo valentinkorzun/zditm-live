@@ -55,7 +55,7 @@
 - [x] 6.2 `retry.ts`: `resetFromNotice`, `resetFromLog` (z.ai time, UTC+8: run 48799868941's
       `22:45:30` is 14:45:30 UTC) and `resumeAt` (5 hours after the run ended without either).
       Tests first
-- [ ] 6.3 `pickRerun` takes each candidate's resume time and the time now instead of a quota
+- [x] 6.3 `pickRerun` takes each candidate's resume time and the time now instead of a quota
       reading; `run.ts` reads the run's end, notices and log for it. Tests first
 - [ ] 6.4 `pr-reviewer.md`: `run-name: "PR reviewer #${{ inputs.pr }} ${{ inputs.head }}"`; guard
       test first; compile

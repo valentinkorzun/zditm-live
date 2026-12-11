@@ -23,6 +23,7 @@ import {
 	footerRunId,
 	pickRerun,
 	rerunCandidates,
+	resumeAt,
 	type Notice,
 	type RawIssue,
 	type RunOutcome,
@@ -189,8 +190,13 @@ async function jobLog(jobId: number): Promise<string> {
 	return res.text();
 }
 
-/** Why one worker run ended without its work (retry.ts `classifyRun`), read from GitHub. */
-async function outcomeOf(runId: number): Promise<RunOutcome> {
+/**
+ * Why one agent run ended without its work (retry.ts `classifyRun`), and the facts its reset time
+ * is read from: the pre-activation notices and, for a failed agent job, its log. Read from GitHub.
+ */
+async function outcomeOf(
+	runId: number
+): Promise<{ outcome: RunOutcome; notices: Notice[]; agentLog: string }> {
 	const { jobs } = await api<{ jobs: RawJob[] }>(`/actions/runs/${runId}/jobs?per_page=100`);
 	const agent = jobs.find((j) => j.name === 'agent');
 	const pre = jobs.find((j) => j.name === 'pre_activation');
@@ -198,11 +204,12 @@ async function outcomeOf(runId: number): Promise<RunOutcome> {
 		? await api<Notice[]>(`/check-runs/${pre.check_run_url.split('/').pop()}/annotations`)
 		: [];
 	const agentLog = agent?.conclusion === 'failure' ? await jobLog(agent.id) : '';
-	return classifyRun({ agentJob: agent?.conclusion ?? null, notices, agentLog });
+	const outcome = classifyRun({ agentJob: agent?.conclusion ?? null, notices, agentLog });
+	return { outcome, notices, agentLog };
 }
 
 /**
- * Re-run one issue-worker run that the z.ai quota stopped, once the quota is back (change
+ * Re-run one issue-worker run that the z.ai quota stopped, once its reset time has passed (change
  * zai-quota-gate, decision 6). Runs on every pass, also without open agent PRs.
  */
 async function rerunPass(agentPrs: readonly OpenPr[]): Promise<void> {
@@ -230,10 +237,18 @@ async function rerunPass(agentPrs: readonly OpenPr[]): Promise<void> {
 		.map((p) => footerRunId(p.body))
 		.filter((id) => id !== null);
 	for (const candidate of candidates) {
-		const outcome = await outcomeOf(candidate.run.id);
-		const pick = pickRerun({ candidates: [{ ...candidate, outcome }], footerRunIds, quota: null });
+		const { outcome, notices, agentLog } = await outcomeOf(candidate.run.id);
+		const at = resumeAt({ notices, log: agentLog, endedAt: new Date(candidate.run.updated_at) });
+		const pick = pickRerun({
+			candidates: [{ ...candidate, outcome, resumeAt: at }],
+			footerRunIds,
+			now: new Date()
+		});
 		if (pick === null) {
-			console.log(`Re-run: #${candidate.issue} run ${candidate.run.id} (${outcome}): not now.`);
+			const when = outcome === 'other' ? '' : `, reset ${at.toISOString()}`;
+			console.log(
+				`Re-run: #${candidate.issue} run ${candidate.run.id} (${outcome}${when}): not now.`
+			);
 			continue;
 		}
 		console.log(`Re-run: ${pick.reason}`);
