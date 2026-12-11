@@ -111,8 +111,9 @@ network:
 steps:
   - name: Install dependencies
     run: npm ci
+  # No --with-deps: the runner image already has Chromium's system libraries (as in ci.yml).
   - name: Install Chromium for the component tests
-    run: npx playwright install --with-deps chromium
+    run: npx playwright install chromium
 tools:
   bash:
     [
