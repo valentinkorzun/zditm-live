@@ -4,12 +4,15 @@ name: Agent PR gate
 # scripts/agent-gate/; this workflow only supplies the triggers and the tokens. It runs the gate
 # from main and never checks out PR code.
 on:
+  # CI on a PR head or on main. Not "PR reviewer": the gate dispatches it with GITHUB_TOKEN, so its
+  # completion fires no workflow_run; it dispatches this workflow itself (design decision 15).
   workflow_run:
-    workflows: [CI, PR reviewer]
+    workflows: [CI]
     types: [completed]
-  # safety net for a missed event
+  # second safety net for a missed event; GitHub can skip schedules for hours
   schedule:
     - cron: '*/30 * * * *'
+  # the PR reviewer's wake-up, and the owner by hand
   workflow_dispatch:
 
 # Two gate runs must never act on one PR; queued runs wait instead of being cancelled.
