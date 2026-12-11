@@ -21,11 +21,13 @@
 		"test:build": "vite build && vitest --run --project build",
 		"generate-pwa-assets": "pwa-assets-generator",
 		"verify": "npm run check && npm run lint && npm test && npm run test:build",
-		"i18n:compile": "paraglide-js compile --project ./project.inlang --outdir ./src/lib/paraglide --strategy localStorage preferredLanguage baseLocale --silent"
+		"i18n:compile": "node scripts/i18n/compile.ts"
 	},
 	"devDependencies": {
 		"@eslint/js": "^10.0.1",
 		"@inlang/paraglide-js": "^3.2.2",
+		"@inlang/plugin-m-function-matcher": "2.4.6",
+		"@inlang/plugin-message-format": "4.6.4",
 		"@sveltejs/adapter-static": "^4.0.1",
 		"@sveltejs/kit": "^3.2.0",
 		"@sveltejs/vite-plugin-svelte": "^7.3.1",

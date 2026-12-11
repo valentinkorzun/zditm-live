@@ -1,8 +1,8 @@
-import { paraglideVitePlugin } from '@inlang/paraglide-js';
 import { defineConfig } from 'vitest/config';
 import { playwright } from '@vitest/browser-playwright';
 import adapter from '@sveltejs/adapter-static';
 import { withPwa } from '@vite-pwa/sveltekit';
+import { translations } from './scripts/i18n/vite.ts';
 
 export default defineConfig({
 	plugins: [
@@ -45,13 +45,8 @@ export default defineConfig({
 			}
 		),
 
-		paraglideVitePlugin({
-			project: './project.inlang',
-			outdir: './src/lib/paraglide',
-			emitTsDeclarations: true,
-			// No locale in the URL: one static index.html serves every language.
-			strategy: ['localStorage', 'preferredLanguage', 'baseLocale']
-		})
+		// Compiles src/lib/paraglide/ from pinned local plugins, no network (scripts/i18n/).
+		translations()
 	],
 	test: {
 		expect: { requireAssertions: true },
