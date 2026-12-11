@@ -6,7 +6,7 @@
 - [x] 1.2 Red test (in `scripts/agent-gate/paths.spec.ts`): `forbiddenFiles` refuses
   `.claude/skills/x/SKILL.md` and `.claude/settings.json`. It passes today; also assert that no
   `ALLOWED_PATHS` entry starts with `.claude`, so the guard holds if the list grows
-- [ ] 1.3 Write `.claude/skills/zditm-testing/SKILL.md`:
+- [x] 1.3 Write `.claude/skills/zditm-testing/SKILL.md`:
   - the frontmatter `description` names when to load it (writing or running tests in zditm-live);
   - the body covers the three Vitest projects, the imports, how to run one file, the generated
     paraglide folder, and the example files of design 1;
