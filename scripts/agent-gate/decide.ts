@@ -23,6 +23,8 @@ export type PrFacts = {
 	reviewerRetryAt: string;
 	/** Closed unmerged agent PRs of the linked issue, not counting this one. */
 	closedAttempts: number;
+	/** Why the PR has no checked linked issue (design decision 5); '' when it has one. */
+	issueProblem: string;
 };
 
 export type Action =
@@ -50,6 +52,8 @@ function sendBack(f: PrFacts, reason: string): Action {
  * "Failed agent pull requests go back…", "Agents give up…").
  */
 export function decide(f: PrFacts): Action {
+	// No checked linked issue: close the PR and start no agent (plan dispatches nobody without one).
+	if (f.issueProblem) return { kind: 'send-back', reason: f.issueProblem };
 	const forbidden = forbiddenFiles(f.files);
 	if (forbidden.length > 0) {
 		return sendBack(f, `It changes files agents may not change: ${forbidden.join(', ')}`);

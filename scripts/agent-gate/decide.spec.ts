@@ -14,6 +14,7 @@ function facts(overrides: Partial<PrFacts>): PrFacts {
 		reviewerRefused: false,
 		reviewerRetryAt: '',
 		closedAttempts: 0,
+		issueProblem: '',
 		...overrides
 	};
 }
@@ -35,6 +36,19 @@ describe('isAgentPr', () => {
 describe('decide: gate merges only fully checked agent pull requests', () => {
 	test('all checks hold: merge', () => {
 		expect(decide(facts({}))).toEqual({ kind: 'merge' });
+	});
+
+	test('pull request closes an issue the owner did not label: close it, never merge', () => {
+		const issueProblem =
+			'It closes #12, which has no label agent; an agent PR must close exactly one open issue labelled agent.';
+		expect(decide(facts({ issueProblem }))).toEqual({ kind: 'send-back', reason: issueProblem });
+	});
+
+	test('an unchecked linked issue closes the PR before any other check', () => {
+		const issueProblem =
+			'It closes no issue; an agent PR must close exactly one open issue labelled agent.';
+		const f = facts({ issueProblem, verify: 'pending', verdict: 'none', closedAttempts: 1 });
+		expect(decide(f)).toEqual({ kind: 'send-back', reason: issueProblem });
 	});
 
 	test('no verdict on the current head: start the reviewer', () => {
