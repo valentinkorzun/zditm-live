@@ -18,6 +18,7 @@ function facts(overrides: Partial<PrFacts>): PrFacts {
 		reviewTries: 0,
 		ownerNotified: false,
 		quotaHold: '',
+		coach: false,
 		...overrides
 	};
 }

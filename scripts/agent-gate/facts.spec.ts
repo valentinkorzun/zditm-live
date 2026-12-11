@@ -171,7 +171,8 @@ describe('gatherFacts', () => {
 				issueProblem: '',
 				reviewTries: 1,
 				ownerNotified: false,
-				quotaHold: ''
+				quotaHold: '',
+				coach: false
 			}
 		});
 	});
@@ -681,5 +682,55 @@ describe('a reviewer run is finished once its verdict is published (design 16)',
 		const older = reviewerRun('2026-12-11T15:00:00Z', 2);
 		const refusal = reviewerRefusal([fast('2026-12-11T15:08:00Z', 10), older], NOW_1512);
 		expect(refusal.refused).toBe(true);
+	});
+});
+
+describe('gatherFacts: a coach PR is proven by its footer and its run (agent-coach design 3)', () => {
+	const REPO = 'valentinkorzun/zditm-live';
+	/** PR #7's real body, and the same body as if the coach had opened it (run 48690808015). */
+	const pr7 = (
+		JSON.parse(
+			readFileSync(new URL('fixtures/footers/pr7-issue-worker.json', import.meta.url), 'utf8')
+		) as { body: string }
+	).body;
+	const coachBody = pr7
+		.replaceAll('issue-worker', 'agent-coach')
+		.replaceAll('issue\\u002dworker', 'agent\\u002dcoach');
+	const coachRun = (path = '.github/workflows/agent-coach.lock.yml', id = 48690808015) => ({
+		repo: REPO,
+		run: { id, path, repository: { full_name: REPO } }
+	});
+	const coachPr = (overrides: Partial<Raw> = {}) =>
+		raw({ pr: { ...raw().pr, body: coachBody }, closingIssues: [], ...overrides });
+
+	test('a coach footer whose run is a run of agent-coach.lock.yml here: coach', () => {
+		expect(factsOf(coachPr({ coachRun: coachRun() })).facts.coach).toBe(true);
+	});
+
+	test('a coach footer whose run belongs to another workflow: not coach', () => {
+		const r = coachPr({ coachRun: coachRun('.github/workflows/issue-worker.lock.yml') });
+		expect(factsOf(r).facts.coach).toBe(false);
+	});
+
+	test('a coach footer whose run was not found (404): not coach', () => {
+		expect(factsOf(coachPr({ coachRun: { repo: REPO, run: null } })).facts.coach).toBe(false);
+	});
+
+	test('a coach footer with no run read: not coach', () => {
+		expect(factsOf(coachPr()).facts.coach).toBe(false);
+	});
+
+	test('a run read for another id than the footer names: not coach', () => {
+		const r = coachPr({ coachRun: coachRun(undefined, 1) });
+		expect(factsOf(r).facts.coach).toBe(false);
+	});
+
+	test('an issue-worker footer, even with a coach run beside it: not coach', () => {
+		const r = raw({ pr: { ...raw().pr, body: pr7 }, coachRun: coachRun() });
+		expect(factsOf(r).facts.coach).toBe(false);
+	});
+
+	test('a PR without a footer: not coach', () => {
+		expect(factsOf(raw()).facts.coach).toBe(false);
 	});
 });

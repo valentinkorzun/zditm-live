@@ -8,6 +8,7 @@
  * GITHUB_REPOSITORY (owner/name; locally taken from the `origin` remote).
  */
 import { execFileSync } from 'node:child_process';
+import { COACH_WORKFLOW, workflowOfBody, type RawActionsRun } from './coach.ts';
 import { isAgentPr } from './decide.ts';
 import {
 	gateReviewerRuns,
@@ -150,6 +151,25 @@ async function prDetail(number: number): Promise<Raw['pr']> {
 	if (first.mergeable !== null) return first;
 	await new Promise((resolve) => setTimeout(resolve, 3000));
 	return api<Raw['pr']>(`/pulls/${number}`);
+}
+
+/**
+ * The Actions run a coach PR's footer names (change agent-coach, design 3b), or null when this
+ * repository has no run with that id. Read only for a footer that says agent-coach.
+ */
+async function coachRunOf(body: string | null): Promise<Raw['coachRun']> {
+	const footer = workflowOfBody(body);
+	if (footer?.workflow !== COACH_WORKFLOW) return undefined;
+	const res = await fetch(`https://api.github.com/repos/${repo}/actions/runs/${footer.runId}`, {
+		headers: {
+			accept: 'application/vnd.github+json',
+			authorization: `Bearer ${tokens.actions}`,
+			'x-github-api-version': '2022-11-28'
+		}
+	});
+	if (res.status === 404) return { repo, run: null };
+	if (!res.ok) throw new Error(`GET /actions/runs/${footer.runId}: ${res.status}`);
+	return { repo, run: (await res.json()) as RawActionsRun };
 }
 
 async function carryOut(call: Call): Promise<void> {
@@ -309,7 +329,8 @@ async function prPass(agentPrs: readonly OpenPr[]): Promise<number> {
 				reviewerRuns,
 				closedPrs,
 				comments,
-				quotaSkips
+				quotaSkips,
+				coachRun: await coachRunOf(pr.body)
 			};
 			const step = prStep(raw, new Date());
 			console.log(step.line);

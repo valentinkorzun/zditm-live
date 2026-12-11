@@ -21,7 +21,7 @@
 
 ## 2. Gate: prove a coach pull request (design 3)
 
-- [ ] 2.1 Red tests for a pure `workflowOfBody(body)`: it returns `{ workflow, runId }` or null.
+- [x] 2.1 Red tests for a pure `workflowOfBody(body)`: it returns `{ workflow, runId }` or null.
   Fixtures:
   - the real footer of PR #7 → `issue-worker`, `48690808015`;
   - the same footer with `agent-coach` → `agent-coach`;
@@ -29,14 +29,18 @@
   - text after the last marker → null;
   - the two markers disagree → null;
   - no footer → null.
-  Then implement
-- [ ] 2.2 Red tests for `isCoachRun(run, repo)` on a raw Actions run object:
+  Then implement. Done: `coach.ts`, `coach.spec.ts` on the real bodies of PRs #7 and #24
+  (`fixtures/footers/`), red on the missing module, then green
+- [x] 2.2 Red tests for `isCoachRun(run, repo)` on a raw Actions run object:
   - true only for `path` `.github/workflows/agent-coach.lock.yml` and this `repository.full_name`;
   - false for the issue-worker's path, another repo, or a missing run (404 → null run).
-  Then implement
-- [ ] 2.3 `facts.ts`/`run.ts`: for an agent PR whose footer says `agent-coach`, fetch
+  Then implement. Done in `coach.ts`; also false for the `.md` source, a look-alike path and a run
+  without a path or repository
+- [x] 2.3 `facts.ts`/`run.ts`: for an agent PR whose footer says `agent-coach`, fetch
   `actions/runs/{id}`, and set a `coach: boolean` fact from 2.1 and 2.2. Test in `facts.spec.ts`:
-  a footer that says coach with a run of another workflow gives `coach: false`
+  a footer that says coach with a run of another workflow gives `coach: false`. Done: `Raw.coachRun`
+  is read by `run.ts` only for a coach footer (404 → null run); `coach` also needs the run's `id` to
+  equal the footer's; 7 cases in `facts.spec.ts`, red on the missing fact, then green
 
 ## 3. Gate: learned-block bounds (design 4)
 

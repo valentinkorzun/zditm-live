@@ -1,3 +1,4 @@
+import { COACH_WORKFLOW, isCoachRun, workflowOfBody, type RawActionsRun } from './coach.ts';
 import { isAgentPr, type PrFacts } from './decide.ts';
 import { GATE_LOGIN, isNeedsOwner, isReviewDispatched } from './markers.ts';
 import { resumeAt, type Notice } from './retry.ts';
@@ -95,6 +96,11 @@ export type Raw = {
 	 * notices; run.ts classifies only the runs `gateReviewerRuns` picks (zai-quota-gate 5).
 	 */
 	quotaSkips: { runId: number; notices: Notice[] }[];
+	/**
+	 * The Actions run the PR's gh-aw footer names, read by run.ts only when that footer says
+	 * agent-coach (change agent-coach, design 3b); `run` is null when GitHub has no such run.
+	 */
+	coachRun?: { repo: string; run: RawActionsRun };
 };
 
 /** The run name pr-reviewer.md gives a dispatch for `pr` and `head`; workflows.spec.ts pins it. */
@@ -307,6 +313,18 @@ function reviewAskedAt(comments: readonly RawComment[], head: string): number | 
 	return times.length === 0 ? null : Math.max(...times);
 }
 
+/**
+ * Whether the PR came from the agent-coach (change agent-coach, design 3): its gh-aw footer names
+ * agent-coach, and the run read for that footer is the footer's own run of the coach's lock file
+ * in this repository. Anything missing means no.
+ */
+function isCoachPr(raw: Raw): boolean {
+	const footer = workflowOfBody(raw.pr.body);
+	if (footer?.workflow !== COACH_WORKFLOW || raw.coachRun === undefined) return false;
+	const { run, repo } = raw.coachRun;
+	return run?.id === footer.runId && isCoachRun(run, repo);
+}
+
 /** What the gate knows about one agent PR, from the REST responses for its current head. */
 export function gatherFacts(raw: Raw, now: Date = new Date()): Gathered {
 	const { pr } = raw;
@@ -351,7 +369,8 @@ export function gatherFacts(raw: Raw, now: Date = new Date()): Gathered {
 			issueProblem: problem,
 			reviewTries: tries,
 			ownerNotified: gateNotes.some((b) => isNeedsOwner(b, head)),
-			quotaHold: hold
+			quotaHold: hold,
+			coach: isCoachPr(raw)
 		}
 	};
 }

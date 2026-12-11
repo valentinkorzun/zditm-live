@@ -35,6 +35,11 @@ export type PrFacts = {
 	 * zai-quota-gate, decision 5). '' when there is quota or no reading.
 	 */
 	quotaHold: string;
+	/**
+	 * The gate proved this PR came from the agent-coach: its gh-aw footer and the Actions run it
+	 * names (change agent-coach, design 3).
+	 */
+	coach: boolean;
 };
 
 export type Action =
