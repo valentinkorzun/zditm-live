@@ -40,7 +40,7 @@
       in progress, newest run for the issue quota-skipped or 429, not named in a PR footer,
       `run_attempt` < 3, quota read and below the worker's limit; oldest issue first, one per pass).
       One test per condition, red first
-- [ ] 4.4 `run.ts`: read the open `agent` issues, the issue-worker runs, and for the newest run of
+- [x] 4.4 `run.ts`: read the open `agent` issues, the issue-worker runs, and for the newest run of
       each candidate its jobs, annotations and agent log; call `POST /actions/runs/{id}/rerun`.
       The re-run pass runs even when there is no open agent PR. `--dry-run` prints it
 - [ ] 4.5 `agent-pr-gate.yml`: cron `13,43 * * * *`, with the reason in a comment
