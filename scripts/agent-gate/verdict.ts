@@ -17,10 +17,15 @@ export type Verdict = 'approve' | 'changes' | 'reject' | 'none';
 
 const VERDICT_STATES = new Set(['APPROVED', 'CHANGES_REQUESTED']);
 
-export function verdictFor(reviews: readonly Review[], headSha: string): Verdict {
-	const newest = reviews
+/** The newest verdict review by the PR reviewer on the head commit, if any. */
+export function verdictReview(reviews: readonly Review[], headSha: string): Review | undefined {
+	return reviews
 		.filter((r) => r.author === REVIEWER && r.commitId === headSha && VERDICT_STATES.has(r.state))
 		.toSorted((a, b) => Date.parse(b.submittedAt) - Date.parse(a.submittedAt))[0];
+}
+
+export function verdictFor(reviews: readonly Review[], headSha: string): Verdict {
+	const newest = verdictReview(reviews, headSha);
 	if (!newest) return 'none';
 	if (newest.state === 'APPROVED') return 'approve';
 	return newest.body.trimStart().startsWith('Reject:') ? 'reject' : 'changes';
