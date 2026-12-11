@@ -7,6 +7,44 @@ import { QUOTA_LIMITS, type Quota } from './quota.ts';
 /** GitHub's own attempt count caps the re-runs: the first run and two more. */
 export const MAX_RUN_ATTEMPTS = 3;
 
+/** z.ai's 5-hour window: the wait when a stopped run names no reset time. */
+export const QUOTA_WINDOW_MS = 5 * 60 * 60 * 1000;
+
+/**
+ * The reset in the quota step's notice (`… resets at HH:MM UTC; run skipped`): the first such time
+ * at or after the run ended, since the window is 5 hours. Null without that notice.
+ */
+export function resetFromNotice(notices: readonly Notice[], endedAt: Date): Date | null {
+	for (const n of notices) {
+		if (n.title !== 'z.ai quota') continue;
+		const m = /resets at (\d{2}):(\d{2}) UTC; run skipped$/.exec(n.message);
+		if (!m) continue;
+		const at = new Date(endedAt);
+		at.setUTCHours(Number(m[1]), Number(m[2]), 0, 0);
+		if (at.getTime() < endedAt.getTime() - 60_000) at.setUTCDate(at.getUTCDate() + 1);
+		return at;
+	}
+	return null;
+}
+
+/**
+ * The reset in z.ai's 429 text in the agent log (`Your limit will reset at YYYY-MM-DD HH:MM:SS`).
+ * That time is z.ai's, UTC+8 (design decision 4, run 48799868941). Null without the text.
+ */
+export function resetFromLog(log: string): Date | null {
+	const m = /Your limit will reset at (\d{4}-\d{2}-\d{2}) (\d{2}:\d{2}:\d{2})/.exec(log);
+	return m ? new Date(`${m[1]}T${m[2]}+08:00`) : null;
+}
+
+/** When a run the quota stopped may run again: the notice, else the log, else 5 hours later. */
+export function resumeAt(run: { notices: readonly Notice[]; log: string; endedAt: Date }): Date {
+	return (
+		resetFromNotice(run.notices, run.endedAt) ??
+		resetFromLog(run.log) ??
+		new Date(run.endedAt.getTime() + QUOTA_WINDOW_MS)
+	);
+}
+
 /** An issue as `GET issues?state=open&labels=agent` lists it; pull requests carry `pull_request`. */
 export type RawIssue = {
 	number: number;

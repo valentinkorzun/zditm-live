@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, test } from 'vitest';
 import { parseQuota, QUOTA_LIMITS, resetTime, type QuotaWorkflow } from './quota.ts';
+import { resetFromNotice } from './retry.ts';
 
 /**
  * Guards over the agent workflows' frontmatter (design decision 13: write targets are set by
@@ -270,6 +271,10 @@ describe('the z.ai quota step (change zai-quota-gate, decisions 1 to 3)', () => 
 					expect(result.stdout).toContain(
 						`::notice title=z.ai quota::5-hour quota ${quota.percent}% used, this agent stops at ${limit}%; resets at ${resetTime(quota)} UTC; run skipped`
 					);
+					// the gate reads this notice back from the run's annotations (design decision 4)
+					const message = result.stdout.split('::notice title=z.ai quota::')[1].trim();
+					const read = resetFromNotice([{ title: 'z.ai quota', message }], quota.resetAt);
+					expect(read?.toISOString().slice(11, 16)).toBe(resetTime(quota));
 				}
 			}
 		);

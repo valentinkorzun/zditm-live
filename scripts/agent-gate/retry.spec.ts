@@ -5,9 +5,59 @@ import {
 	footerRunId,
 	pickRerun,
 	rerunCandidates,
+	resetFromLog,
+	resetFromNotice,
+	resumeAt,
 	type RawIssue,
 	type WorkerRun
 } from './retry.ts';
+
+describe('reset times from the stopped run itself (design decision 4)', () => {
+	const notice = (at: string) => ({
+		title: 'z.ai quota',
+		message: `5-hour quota 85% used, this agent stops at 80%; resets at ${at} UTC; run skipped`
+	});
+
+	test("the 429 of run 48799868941: z.ai's 22:45:30 is 14:45:30 UTC", () => {
+		const log = readFileSync(new URL('fixtures/worker-logs/zai-429.log', import.meta.url), 'utf8');
+		expect(resetFromLog(log)).toEqual(new Date('2026-12-11T14:45:30Z'));
+	});
+
+	test('a log without the 429 reset text gives no time', () => {
+		const log = readFileSync(
+			new URL('fixtures/worker-logs/other-failure.log', import.meta.url),
+			'utf8'
+		);
+		expect(resetFromLog(log)).toBeNull();
+	});
+
+	test('the notice time on the day the run ended', () => {
+		expect(resetFromNotice([notice('14:45')], new Date('2026-12-11T14:12:30Z'))).toEqual(
+			new Date('2026-12-11T14:45:00Z')
+		);
+	});
+
+	test('a notice time before the end of the run is on the next day', () => {
+		expect(resetFromNotice([notice('02:10')], new Date('2026-12-11T23:50:00Z'))).toEqual(
+			new Date('2026-12-12T02:10:00Z')
+		);
+	});
+
+	test('no quota notice gives no time', () => {
+		const other = { title: 'Issue check', message: 'issue #14 is closed; run skipped' };
+		expect(resetFromNotice([other], new Date('2026-12-11T14:12:30Z'))).toBeNull();
+	});
+
+	test('resumeAt: the notice first, then the log, else 5 hours after the run ended', () => {
+		const endedAt = new Date('2026-12-11T14:25:23Z');
+		const log = readFileSync(new URL('fixtures/worker-logs/zai-429.log', import.meta.url), 'utf8');
+		expect(resumeAt({ notices: [notice('14:50')], log, endedAt })).toEqual(
+			new Date('2026-12-11T14:50:00Z')
+		);
+		expect(resumeAt({ notices: [], log, endedAt })).toEqual(new Date('2026-12-11T14:45:30Z'));
+		expect(resumeAt({ notices: [], log: '', endedAt })).toEqual(new Date('2026-12-11T19:25:23Z'));
+	});
+});
 
 describe('footerRunId: the run that opened an agent PR', () => {
 	test("reads the id from gh-aw's footer (PR #7)", () => {

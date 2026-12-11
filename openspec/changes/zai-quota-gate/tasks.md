@@ -52,7 +52,7 @@
       `AGENTS_APP_PRIVATE_KEY` (its secrets on main) and never `ANTHROPIC_API_KEY`; red on `ZAI_KEY`.
       Then remove `ZAI_KEY`, `readQuota`, the quota field of the gate's facts and `quotaHold` in
       `quota.ts`
-- [ ] 6.2 `retry.ts`: `resetFromNotice`, `resetFromLog` (z.ai time, UTC+8: run 48799868941's
+- [x] 6.2 `retry.ts`: `resetFromNotice`, `resetFromLog` (z.ai time, UTC+8: run 48799868941's
       `22:45:30` is 14:45:30 UTC) and `resumeAt` (5 hours after the run ended without either).
       Tests first
 - [ ] 6.3 `pickRerun` takes each candidate's resume time and the time now instead of a quota
