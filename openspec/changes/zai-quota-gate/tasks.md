@@ -48,7 +48,7 @@
 
 ## 6. Rework after the owner's answers (TDD)
 
-- [ ] 6.1 Guard test in `workflows.spec.ts`: `agent-pr-gate.yml` references no `secrets.` other than
+- [x] 6.1 Guard test in `workflows.spec.ts`: `agent-pr-gate.yml` references no `secrets.` other than
       `AGENTS_APP_PRIVATE_KEY` (its secrets on main) and never `ANTHROPIC_API_KEY`; red on `ZAI_KEY`.
       Then remove `ZAI_KEY`, `readQuota`, the quota field of the gate's facts and `quotaHold` in
       `quota.ts`

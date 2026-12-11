@@ -1,6 +1,5 @@
 import { isAgentPr, type PrFacts } from './decide.ts';
 import { GATE_LOGIN, isNeedsOwner, isReviewDispatched } from './markers.ts';
-import { quotaHold, type Quota } from './quota.ts';
 import { verdictFor, verdictReview, type Review } from './verdict.ts';
 
 /** The CI job required on `main` (branch protection); a test keeps it equal to ci.yml. */
@@ -72,8 +71,6 @@ export type Raw = {
 	reviewerRuns: RawRun[];
 	closedPrs: RawClosedPr[];
 	comments: RawComment[];
-	/** The z.ai quota, read once per gate pass; null without a reading (change zai-quota-gate). */
-	quota: Quota | null;
 };
 
 /** A PR reviewer run that fails faster than this died on the provider, not on the review. */
@@ -219,7 +216,7 @@ export function gatherFacts(raw: Raw, now: Date = new Date()): Gathered {
 			issueProblem: problem,
 			reviewTries: gateNotes.filter((b) => isReviewDispatched(b, head)).length,
 			ownerNotified: gateNotes.some((b) => isNeedsOwner(b, head)),
-			quotaHold: quotaHold(raw.quota, 'pr-reviewer')
+			quotaHold: ''
 		}
 	};
 }

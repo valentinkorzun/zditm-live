@@ -106,6 +106,13 @@ describe.each(['pr-reviewer.md', 'issue-worker.md'])('%s wakes the gate itself',
 	});
 });
 
+test('the gate workflow holds no z.ai key and no new secret (zai-quota-gate 4, owner)', () => {
+	const gate = readFileSync(new URL('agent-pr-gate.yml', DIR), 'utf8');
+	const secrets = new Set([...gate.matchAll(/secrets\.([A-Za-z0-9_]+)/g)].map((m) => m[1]));
+	expect([...secrets]).toEqual(['AGENTS_APP_PRIVATE_KEY']);
+	expect(gate).not.toContain('ANTHROPIC_API_KEY');
+});
+
 test("the gate's cron avoids minutes 0 and 30, where GitHub delays schedules most (zai-quota-gate 7)", () => {
 	const gate = readFileSync(new URL('agent-pr-gate.yml', DIR), 'utf8');
 	const cron = gate.match(/^\s*- cron: '([^']+)'/m)?.[1] ?? '';

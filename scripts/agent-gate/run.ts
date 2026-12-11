@@ -18,7 +18,6 @@ import {
 	type RawRun
 } from './facts.ts';
 import { plan, type Call } from './plan.ts';
-import { parseQuota, resetTime, type Quota } from './quota.ts';
 import {
 	classifyRun,
 	footerRunId,
@@ -152,24 +151,6 @@ async function prDetail(number: number): Promise<Raw['pr']> {
 	return api<Raw['pr']>(`/pulls/${number}`);
 }
 
-/**
- * The z.ai account's quota, or null without `ZAI_KEY` or a readable answer (change zai-quota-gate,
- * decision 4). The key goes only to z.ai's free monitor endpoint.
- */
-async function readQuota(): Promise<Quota | null> {
-	const key = process.env.ZAI_KEY;
-	if (!key) return null;
-	try {
-		const res = await fetch('https://api.z.ai/api/monitor/usage/quota/limit', {
-			headers: { authorization: key },
-			signal: AbortSignal.timeout(20_000)
-		});
-		return res.ok ? parseQuota(await res.text()) : null;
-	} catch {
-		return null;
-	}
-}
-
 async function carryOut(call: Call): Promise<void> {
 	const token = tokens[call.token];
 	if (!token) throw new Error(`${call.token === 'app' ? 'APP_TOKEN' : 'GITHUB_TOKEN'} is not set`);
@@ -185,16 +166,10 @@ async function main(): Promise<number> {
 		)
 	);
 	console.log(`${repo}: ${open.length} open PRs, ${agentPrs.length} agent PRs.`);
-	const quota = await readQuota();
-	console.log(
-		quota
-			? `z.ai quota: ${quota.percent}% used, resets at ${resetTime(quota)} UTC.`
-			: 'z.ai quota: no reading.'
-	);
 
-	let failed = agentPrs.length > 0 ? await prPass(agentPrs, quota) : 0;
+	let failed = agentPrs.length > 0 ? await prPass(agentPrs) : 0;
 	try {
-		await rerunPass(agentPrs, quota);
+		await rerunPass(agentPrs);
 	} catch (error) {
 		failed++;
 		console.error(`re-run: ${error instanceof Error ? error.message : String(error)}`);
@@ -230,7 +205,7 @@ async function outcomeOf(runId: number): Promise<RunOutcome> {
  * Re-run one issue-worker run that the z.ai quota stopped, once the quota is back (change
  * zai-quota-gate, decision 6). Runs on every pass, also without open agent PRs.
  */
-async function rerunPass(agentPrs: readonly OpenPr[], quota: Quota | null): Promise<void> {
+async function rerunPass(agentPrs: readonly OpenPr[]): Promise<void> {
 	const issues = await all<RawIssue>('/issues?state=open&labels=agent');
 	const openPrIssues = (await Promise.all(agentPrs.map((p) => closingIssues(p.number))))
 		.flat()
@@ -256,7 +231,7 @@ async function rerunPass(agentPrs: readonly OpenPr[], quota: Quota | null): Prom
 		.filter((id) => id !== null);
 	for (const candidate of candidates) {
 		const outcome = await outcomeOf(candidate.run.id);
-		const pick = pickRerun({ candidates: [{ ...candidate, outcome }], footerRunIds, quota });
+		const pick = pickRerun({ candidates: [{ ...candidate, outcome }], footerRunIds, quota: null });
 		if (pick === null) {
 			console.log(`Re-run: #${candidate.issue} run ${candidate.run.id} (${outcome}): not now.`);
 			continue;
@@ -275,7 +250,7 @@ async function rerunPass(agentPrs: readonly OpenPr[], quota: Quota | null): Prom
 }
 
 /** One action for each open agent PR; returns how many PRs failed. */
-async function prPass(agentPrs: readonly OpenPr[], quota: Quota | null): Promise<number> {
+async function prPass(agentPrs: readonly OpenPr[]): Promise<number> {
 	const reviewerRuns = (
 		await api<{ workflow_runs: RawRun[] }>(
 			'/actions/workflows/pr-reviewer.lock.yml/runs?per_page=20'
@@ -307,8 +282,7 @@ async function prPass(agentPrs: readonly OpenPr[], quota: Quota | null): Promise
 				reviews,
 				reviewerRuns,
 				closedPrs,
-				comments,
-				quota
+				comments
 			});
 			if (gathered.kind === 'unknown') {
 				console.log(`#${number} ${head.slice(0, 7)}: wait (${gathered.reason})`);

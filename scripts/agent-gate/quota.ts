@@ -2,7 +2,8 @@
  * The z.ai account's 5-hour token quota (change zai-quota-gate). z.ai's monitor endpoint
  * `GET https://api.z.ai/api/monitor/usage/quota/limit` answers `data.limits[]`; the entries of type
  * `TOKENS_LIMIT` carry the used `percentage` and `nextResetTime` (epoch ms). The workflows' quota
- * step parses the same answer in Python; workflows.spec.ts runs both on the same fixtures.
+ * step parses the same answer in Python; workflows.spec.ts runs both on the same fixtures. No gate
+ * code calls z.ai: the gate holds no key (design decision 4); this is the tests' reference.
  */
 
 /** Used share at which each z.ai workflow stops starting runs (design decision 2). */
@@ -45,16 +46,6 @@ export function parseQuota(answer: string): Quota | null {
 		}
 	}
 	return best;
-}
-
-/**
- * Why `workflow` must not start now, or '' when the quota is below its limit or unread (design
- * decision 5): with no reading the gate acts as before.
- */
-export function quotaHold(quota: Quota | null, workflow: QuotaWorkflow): string {
-	const limit = QUOTA_LIMITS[workflow];
-	if (quota === null || quota.percent < limit) return '';
-	return `The z.ai quota is ${quota.percent}% used; the ${workflow} stops at ${limit}%. It resets at ${resetTime(quota)} UTC.`;
 }
 
 /** `HH:MM` UTC of a reset, for notices and gate logs. */
