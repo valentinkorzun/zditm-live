@@ -32,6 +32,16 @@ describe('root layout', () => {
 		await expect.element(page.getByText('page content')).toBeInTheDocument();
 	});
 
+	it('shows the language switcher with EN, PL and UK', async () => {
+		await render(Layout, props);
+
+		const switcher = page.getByRole('group', { name: 'Language' });
+
+		await expect.element(switcher.getByRole('button', { name: 'EN' })).toBeInTheDocument();
+		await expect.element(switcher.getByRole('button', { name: 'PL' })).toBeInTheDocument();
+		await expect.element(switcher.getByRole('button', { name: 'UK' })).toBeInTheDocument();
+	});
+
 	it('declares the active locale in the lang attribute of <html>', async () => {
 		localStorage.setItem(localStorageKey, 'pl');
 		await render(Layout, props);

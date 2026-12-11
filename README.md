@@ -28,7 +28,7 @@ Node 24 (see `.nvmrc`).
 npm install
 npm run dev          # dev server
 npm test             # component tests (Chromium) and logic tests (Node)
-npm run test:build   # production build, then tests on the files in build/
+npm run test:build   # production build, then tests on the built app (some open it in Chromium)
 npm run check        # type check
 npm run lint         # Prettier and ESLint
 npm run generate-pwa-assets   # regenerate PNG icons from static/icon.svg
