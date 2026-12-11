@@ -30,6 +30,11 @@ export type PrFacts = {
 	reviewTries: number;
 	/** The gate already told the owner that this head got no verdict. */
 	ownerNotified: boolean;
+	/**
+	 * Why the reviewer must not start now: the z.ai quota is at the reviewer's limit (change
+	 * zai-quota-gate, decision 5). '' when there is quota or no reading.
+	 */
+	quotaHold: string;
 };
 
 export type Action =
@@ -88,6 +93,9 @@ export function decide(f: PrFacts): Action {
 				reason: `The PR reviewer failed twice in a row within minutes; next try at ${f.reviewerRetryAt} UTC.`
 			};
 		}
+		// A reviewer started in a quota hole skips itself, and that would spend one of the head's
+		// two tries; the wait posts no try marker.
+		if (f.quotaHold) return { kind: 'wait', reason: f.quotaHold };
 		return { kind: 'dispatch-review' };
 	}
 	return { kind: 'merge' };

@@ -18,6 +18,8 @@ export type PlanContext = {
 	reviewTries: number;
 	/** The gate already told the owner that this head got no verdict. */
 	ownerNotified: boolean;
+	/** The newest gate reviewer run for this head was skipped by the z.ai quota. */
+	previousSkipped: boolean;
 };
 
 const closePr = (pr: number): Call => ({
@@ -52,7 +54,7 @@ export function plan(action: Action, ctx: PlanContext): Call[] {
 		case 'dispatch-review':
 			return [
 				dispatch('pr-reviewer.lock.yml', { pr: String(pr), head }),
-				comment(pr, reviewDispatched(head, ctx.reviewTries + 1))
+				comment(pr, reviewDispatched(head, ctx.reviewTries + 1, ctx.previousSkipped))
 			];
 		case 'update-branch':
 			return [

@@ -1,0 +1,3 @@
+2026-12-11T14:22:12.6461015Z {"type":"assistant","message":{"model":"<synthetic>","role":"assistant","content":[{"type":"text","text":"API Error: Request rejected (429) · [1308][Usage limit reached for 5 hour. Your limit will reset at 2026-12-11 22:45:30][20261211222211e38ec95d35eb4126]"}]}}
+2026-12-11T14:22:12.6545150Z {"type":"result","subtype":"success","is_error":true,"terminal_reason":"api_error","result":"API Error: Request rejected (429) · [1308][Usage limit reached for 5 hour. Your limit will reset at 2026-12-11 22:45:30][20261211222211e38ec95d35eb4126]"}
+2026-12-11T14:25:23.0000000Z ##[error]Process completed with exit code 1.

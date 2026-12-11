@@ -93,6 +93,15 @@ public repository.
 - **WHEN** the gate dispatches the PR reviewer for an agent pull request head
 - **THEN** the reviewer reads that pull request's diff and posts one verdict naming that head
 
+#### Scenario: Diff prepared before the review
+- **WHEN** the reviewer is dispatched for a pull request and head
+- **THEN** the diff, the changed files and the pull request's metadata for that head are in the
+  reviewer's workspace before its agent starts, and the reviewer reads them as data
+
+#### Scenario: Head moved before the review starts
+- **WHEN** the pull request's head is no longer the dispatched head when the diff is prepared
+- **THEN** no diff is prepared and the reviewer posts no verdict
+
 #### Scenario: Reviewer cannot read the diff
 - **WHEN** the reviewer cannot read the diff
 - **THEN** it posts no verdict and reports the run as incomplete
@@ -107,7 +116,13 @@ waiting for its schedule.
 
 #### Scenario: Reviewer ends without a verdict
 - **WHEN** a PR reviewer run ends without a verdict
-- **THEN** a gate run still starts, and counts the try toward the per-head limit
+- **THEN** a gate run still starts, counts the try toward the per-head limit, and dispatches the
+  next try when the head has one left
+
+#### Scenario: Gate woken from inside the reviewer run
+- **WHEN** the gate starts while the reviewer run that woke it has published its verdict, or
+  ended without one, but the run's last jobs are still running
+- **THEN** the gate treats that reviewer as finished and does not wait for it
 
 ### Requirement: Gate merges only fully checked agent pull requests
 The gate SHALL merge an agent pull request only when all hold for its current head: it changes

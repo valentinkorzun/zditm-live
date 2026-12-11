@@ -8,16 +8,27 @@
  * GITHUB_REPOSITORY (owner/name; locally taken from the `origin` remote).
  */
 import { execFileSync } from 'node:child_process';
-import { decide, isAgentPr } from './decide.ts';
+import { isAgentPr } from './decide.ts';
 import {
-	gatherFacts,
+	gateReviewerRuns,
 	VERIFY_CHECK,
 	type Raw,
 	type RawClosedPr,
 	type RawClosingIssue,
+	type RawJob as FactsJob,
 	type RawRun
 } from './facts.ts';
-import { plan, type Call } from './plan.ts';
+import type { Call } from './plan.ts';
+import {
+	classifyRun,
+	footerRunId,
+	rerunCandidates,
+	type Notice,
+	type RawIssue,
+	type RunOutcome,
+	type WorkerRun
+} from './retry.ts';
+import { prStep, rerunStep, type RunFacts } from './step.ts';
 
 type OpenPr = Raw['pr'] & { user: { login: string } | null; labels: { name: string }[] };
 type RestClosedPr = Omit<RawClosedPr, 'closingIssues'>;
@@ -156,16 +167,115 @@ async function main(): Promise<number> {
 		)
 	);
 	console.log(`${repo}: ${open.length} open PRs, ${agentPrs.length} agent PRs.`);
-	if (agentPrs.length === 0) {
-		console.log('Nothing to do.');
-		return 0;
-	}
 
+	let failed = agentPrs.length > 0 ? await prPass(agentPrs) : 0;
+	try {
+		await rerunPass(agentPrs);
+	} catch (error) {
+		failed++;
+		console.error(`re-run: ${error instanceof Error ? error.message : String(error)}`);
+	}
+	return failed === 0 ? 0 : 1;
+}
+
+/** What GitHub lists for a job of a run (`GET actions/runs/{id}/jobs`). */
+type RawJob = FactsJob & { id: number; check_run_url: string };
+
+/** The agent job's log as text (`GET actions/jobs/{id}/logs` answers with a redirect to it). */
+async function jobLog(jobId: number): Promise<string> {
+	const res = await fetch(`https://api.github.com/repos/${repo}/actions/jobs/${jobId}/logs`, {
+		headers: { authorization: `Bearer ${tokens.actions}`, accept: 'application/vnd.github+json' }
+	});
+	if (!res.ok) throw new Error(`GET job ${jobId} logs: ${res.status}`);
+	return res.text();
+}
+
+/** The facts a stopped run is judged on (retry.ts `classifyRun`), read from GitHub. */
+async function runFacts(runId: number): Promise<RunFacts> {
+	const { jobs } = await api<{ jobs: RawJob[] }>(`/actions/runs/${runId}/jobs?per_page=100`);
+	const agent = jobs.find((j) => j.name === 'agent');
+	const pre = jobs.find((j) => j.name === 'pre_activation');
+	const notices = pre
+		? await api<Notice[]>(`/check-runs/${pre.check_run_url.split('/').pop()}/annotations`)
+		: [];
+	const agentLog = agent?.conclusion === 'failure' ? await jobLog(agent.id) : '';
+	return { agentJob: agent?.conclusion ?? null, notices, agentLog };
+}
+
+/** Why one agent run ended without its work (retry.ts `classifyRun`). */
+async function outcomeOf(runId: number): Promise<{ outcome: RunOutcome; notices: Notice[] }> {
+	const facts = await runFacts(runId);
+	return { outcome: classifyRun(facts), notices: facts.notices };
+}
+
+/**
+ * Re-run one issue-worker run that the z.ai quota stopped, once its reset time has passed (change
+ * zai-quota-gate, decision 6). Runs on every pass, also without open agent PRs.
+ */
+async function rerunPass(agentPrs: readonly OpenPr[]): Promise<void> {
+	const issues = await all<RawIssue>('/issues?state=open&labels=agent');
+	const openPrIssues = (await Promise.all(agentPrs.map((p) => closingIssues(p.number))))
+		.flat()
+		.map((i) => i.number);
+	const runs = (
+		await api<{ workflow_runs: WorkerRun[] }>(
+			'/actions/workflows/issue-worker.lock.yml/runs?per_page=30'
+		)
+	).workflow_runs;
+	// Read the facts only for the runs the pass may look at: the candidates.
+	const facts = new Map<number, RunFacts>();
+	const candidates = rerunCandidates({ issues, openPrIssues, runs });
+	const footerRunIds =
+		candidates.length === 0
+			? []
+			: (await all<{ body: string | null } & OpenPr>('/pulls?state=all'))
+					.filter((p) =>
+						isAgentPr(
+							p.user?.login ?? '',
+							p.labels.map((l) => l.name)
+						)
+					)
+					.map((p) => footerRunId(p.body))
+					.filter((id) => id !== null);
+	for (const c of candidates) facts.set(c.run.id, await runFacts(c.run.id));
+	const step = rerunStep({
+		issues,
+		openPrIssues,
+		runs,
+		footerRunIds,
+		factsOf: (id) => facts.get(id) ?? { agentJob: null, notices: [], agentLog: '' },
+		now: new Date()
+	});
+	for (const line of step.lines) console.log(line);
+	if (step.call) {
+		console.log(
+			`  ${dryRun ? 'would ' : ''}${step.call.method} ${step.call.path} [${step.call.token}]`
+		);
+		if (!dryRun) await carryOut(step.call);
+	}
+}
+
+/** One action for each open agent PR; returns how many PRs failed. */
+async function prPass(agentPrs: readonly OpenPr[]): Promise<number> {
 	const reviewerRuns = (
 		await api<{ workflow_runs: RawRun[] }>(
 			'/actions/workflows/pr-reviewer.lock.yml/runs?per_page=20'
 		)
 	).workflow_runs;
+	// A run GitHub still lists as running may have published its verdict and be the one that woke
+	// this gate run; its jobs say so (design decision 16).
+	for (const run of reviewerRuns) {
+		if (run.status === 'completed' || run.id === undefined) continue;
+		run.jobs = (
+			await api<{ jobs: RawJob[] }>(`/actions/runs/${run.id}/jobs?per_page=100`)
+		).jobs.map(({ name, status, conclusion, started_at, completed_at }) => ({
+			name,
+			status,
+			conclusion,
+			started_at,
+			completed_at
+		}));
+	}
 	const closedPrs = await closedAgentPrs();
 
 	let failed = 0;
@@ -183,7 +293,13 @@ async function main(): Promise<number> {
 				api<{ behind_by: number }>(`/compare/main...${head}`),
 				all<Raw['reviews'][number]>(`/pulls/${number}/reviews`)
 			]);
-			const gathered = gatherFacts({
+			// Classify only the gate's own finished reviewer runs for this head (zai-quota-gate 5).
+			const quotaSkips: Raw['quotaSkips'] = [];
+			for (const run of gateReviewerRuns(reviewerRuns, number, head)) {
+				const { outcome, notices } = await outcomeOf(run.id);
+				if (outcome === 'quota-skipped') quotaSkips.push({ runId: run.id, notices });
+			}
+			const raw: Raw = {
 				pr,
 				closingIssues: closing,
 				files,
@@ -192,31 +308,17 @@ async function main(): Promise<number> {
 				reviews,
 				reviewerRuns,
 				closedPrs,
-				comments
-			});
-			if (gathered.kind === 'unknown') {
-				console.log(`#${number} ${head.slice(0, 7)}: wait (${gathered.reason})`);
-				continue;
-			}
-			const action = decide(gathered.facts);
-			const { issue, earlierAttempts } = gathered;
-			const { reviewTries, ownerNotified } = gathered.facts;
-			const calls = plan(action, {
-				pr: number,
-				head,
-				issue,
-				earlierAttempts,
-				reviewTries,
-				ownerNotified
-			});
-			const why = 'reason' in action ? ` (${action.reason})` : '';
-			console.log(`#${number} ${head.slice(0, 7)}: ${action.kind}${why}`);
-			for (const call of calls) {
+				comments,
+				quotaSkips
+			};
+			const step = prStep(raw, new Date());
+			console.log(step.line);
+			for (const call of step.calls) {
 				console.log(`  ${dryRun ? 'would ' : ''}${call.method} ${call.path} [${call.token}]`);
 				if (!dryRun) await carryOut(call);
 			}
 			// The run list was read once; count this dispatch so later PRs wait their turn.
-			if (action.kind === 'dispatch-review') {
+			if (step.action?.kind === 'dispatch-review') {
 				const at = new Date().toISOString();
 				reviewerRuns.unshift({
 					status: 'queued',
@@ -230,7 +332,7 @@ async function main(): Promise<number> {
 			console.error(`#${number}: ${error instanceof Error ? error.message : String(error)}`);
 		}
 	}
-	return failed === 0 ? 0 : 1;
+	return failed;
 }
 
 process.exitCode = await main();

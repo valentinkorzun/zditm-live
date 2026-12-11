@@ -209,6 +209,67 @@ agents for human PRs.
     inside one run. Rejected here: it holds a runner while the model works. Also rejected:
     dispatching the reviewer with the App token, which would add Actions permission to the App.
 
+16. **A reviewer run is finished for the gate once its verdict is published.** The `wake_gate`
+    job of decision 15 runs inside the reviewer's own run, and so does gh-aw's `conclusion` job
+    after it, so when the gate wakes the run is still `in_progress`. With no verdict the gate then
+    waited "the PR reviewer is running" and nothing woke it again: PR #19, reviewer run
+    48811700546 (agent job failed on its 20-minute timeout at 15:39:20, `wake_gate` 15:41:22,
+    run completed 15:42:31), gate run 48816398368 logged `#19 86c8b49: wait (The PR reviewer is
+    running.)`. The fact that matters is not the run's status but whether the jobs that publish
+    the verdict are done. A reviewer run counts as running while its status is not `completed`,
+    unless its jobs (`GET actions/runs/{id}/jobs`) show `agent`, `detection` and `safe_outputs`
+    completed, or `wake_gate` started (it starts only after those three, `needs` plus
+    `if: always()`). The `agent` job alone is not enough: the verdict is posted by
+    `safe_outputs` after it, so treating the run as done at the end of `agent` would let the gate
+    dispatch a second review before the first verdict lands. The same rule feeds the count of
+    quota-skipped reviewer runs (zai-quota-gate decision 5), so a skipped run that wakes the gate
+    is subtracted at once instead of looking like a try with no verdict; and decision 11 reads the
+    `agent` job's conclusion and end for such a run, since the run's own conclusion is not set
+    yet. alerty-pl's gate polls the reviewer inside one gate run for up to 40 minutes and never
+    wakes from inside the reviewer, so it has no such race; it pays with a held runner (decision 15).
+
+17. **Gate timelines are replayed as tests.** Unit tests check one decision at a time; every bug
+    the live runs of 2026-12-11 found was in a sequence of events (a moved approval after
+    `update-branch`, the wake-up race, a quota reset). `scripts/agent-gate/fixtures/scenarios/`
+    holds recorded timelines from real runs (PR #7, #17, #19, worker run 48799868941), trimmed to
+    the fields the gate reads, with no tokens. A harness replays each step through the same
+    composition run.ts uses (`facts` → `decide` → `plan` for a PR, `rerunCandidates` →
+    `classifyRun` → `resumeAt` → `pickRerun` for a re-run) and asserts the action and the writes
+    at every step. Each scenario that covers a past bug fails on the code that had it. alerty-pl
+    turns each live failure into a learned rule or a test of one rule (its `tests/`); a recorded
+    timeline is the same idea one level up: the next live run should confirm, not search.
+
+18. **The reviewer gets the diff before the agent starts.** alerty-pl's pr-reviewer has a step
+    before its agent that writes each PR's metadata (`gh pr view --json`) and diff
+    (`gh pr diff`) under `/tmp/gh-aw/agent/review/` and a `todo.md` listing them; the prompt
+    reads those files. Ours does the same for its one PR: a step with `GITHUB_TOKEN` (read-only
+    permissions) writes `/tmp/gh-aw/agent/review/pr.json` (title, body, head, base, closing
+    issues, size), `pr.diff` and `files.txt`. The step compares the PR's head with the dispatched
+    `head` input and, when they differ, writes `head-moved.txt` instead, so the prompt calls `noop`
+    as it already must. Inputs reach the shell only through `env`. The prompt reads these files
+    first and treats them as data; `pull_request_read` stays as the fallback when a file is
+    missing, so the tools do not widen and `min-integrity: none` stays as it is. Integrity: the
+    step reads with the job's token outside the MCP guard, so the files carry the same untrusted
+    text the reviewer could already read at `none`; nothing new enters, it arrives without
+    seven MCP round trips. Run 48811700546 made 7 `pull_request_read` calls and read 34 files
+    before its 20 minutes ran out.
+
+19. **The reviewer has its own guide.** An owner-only skill `.claude/skills/zditm-review/` says
+    what to check in a PR of this repository and where specs and tests live, with paths a test
+    checks (agent-coach decision 1). The reviewer prompt points to it. alerty-pl keeps its review
+    rules in the prompt and `AGENTS.md`; a skill keeps the prompt short and loads only when used.
+
+20. **No cap on thinking or request time yet; the timeout is the owner's call.** In run
+    48811700546 z.ai answered 500 twice (15:23 and 15:27, each request hung about 4 minutes) and
+    then the model streamed about 45,000 thinking tokens (15:30–15:38) until the 20-minute limit.
+    Checked: gh-aw passes `engine.env` into the sandbox (`awf --env-all`), and Claude Code
+    documents `API_TIMEOUT_MS` (request timeout). Not verified: whether Claude Code's thinking
+    budget reaches z.ai's Anthropic endpoint for `glm-5.4`, and z.ai documents that GLM-5.4 and
+    GLM-5.3 reject `thinking.type: disabled`. So nothing is set: a variable that z.ai ignores
+    would look like a fix and change nothing, and one it rejects would fail every run. Decisions
+    18 and 19 shorten the reading; the owner decides whether the reviewer's 20 minutes (alerty-pl:
+    also 20) should grow.
+
 ## Risks / Trade-offs
 
 - **The worker and the reviewer are the same model family**, so their mistakes are correlated.
@@ -229,3 +290,8 @@ agents for human PRs.
   `trusted-users` for that one bot on the issue-worker, not a lower floor.
 - **One reviewer run per PR costs more quota** than alerty-pl's one run for all PRs; it is the
   price of keeping each verdict tied to the one PR the reviewer read.
+- **The model's thinking is unbounded** (decision 20): a long thinking stream on a slow provider can
+  still use up the reviewer's 20 minutes. The gate counts such a run as a try with no verdict and,
+  after two, hands the head to the owner (decision 14).
+- **Recorded timelines age** (decision 17): GitHub may add or rename fields. The fixtures keep only
+  the fields the gate reads, so a rename shows up as a failing live run, not as a silent pass.

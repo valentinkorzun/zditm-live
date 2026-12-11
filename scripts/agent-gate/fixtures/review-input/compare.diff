@@ -1,0 +1,6 @@
+diff --git a/messages/en.json b/messages/en.json
+--- a/messages/en.json
++++ b/messages/en.json
+@@ -1 +1 @@
+-{}
++{"a": "b"}
