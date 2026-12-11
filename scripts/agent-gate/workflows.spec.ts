@@ -299,3 +299,143 @@ describe('the z.ai quota step (change zai-quota-gate, decisions 1 to 3)', () => 
 		});
 	});
 });
+
+/** A step under the frontmatter's top-level `steps:` (the agent job, before the agent), or null. */
+function agentStep(file: string, id: string): Step | null {
+	const source = readFileSync(new URL(file, DIR), 'utf8');
+	const lines = (source.split(/^---$/m)[1] ?? '').split('\n');
+	const top = lines.findIndex((line) => /^steps:\s*$/.test(line));
+	if (top === -1) return null;
+	const at = lines.findIndex((line, i) => i > top && new RegExp(`^ {4}id: ${id}\\s*$`).test(line));
+	if (at === -1) return null;
+	let start = at;
+	while (start > top && !/^ {2}- /.test(lines[start])) start--;
+	let end = at + 1;
+	while (end < lines.length && !/^ {2}- /.test(lines[end]) && !/^\S/.test(lines[end])) end++;
+	const step = lines.slice(start, end);
+	const env: Record<string, string> = {};
+	const envAt = step.findIndex((line) => /^ {4}env:\s*$/.test(line));
+	if (envAt !== -1) {
+		for (const line of step.slice(envAt + 1)) {
+			const m = line.match(/^ {6}([A-Z_]+):\s*(.*?)\s*$/);
+			if (!m) break;
+			env[m[1]] = m[2].replace(/^(['"])(.*)\1$/, '$2');
+		}
+	}
+	const runAt = step.findIndex((line) => /^ {4}run: \|\s*$/.test(line));
+	let body: string[] = [];
+	if (runAt !== -1) {
+		body = step.slice(runAt + 1);
+		while (body.length > 0 && !/^ {6}/.test(body[body.length - 1])) body.pop();
+	}
+	return { lines: step, env, run: runAt === -1 ? null : body.map((l) => l.slice(6)).join('\n') };
+}
+
+describe('the reviewer gets the diff before its agent starts (agent-runtime design 18)', () => {
+	const HEAD19 = '86c8b498f1634eb20c9aab37d3e32d54a4bfcb03';
+	const fixtures = new URL('fixtures/review-input/', import.meta.url);
+
+	test('pr-reviewer.md prepares the PR with the job token; inputs reach the shell only through env', () => {
+		const step = agentStep('pr-reviewer.md', 'review_input');
+		expect(step).not.toBeNull();
+		expect(step?.env).toEqual({
+			GH_TOKEN: '${{ github.token }}',
+			PR: '${{ github.event.inputs.pr }}',
+			HEAD: '${{ github.event.inputs.head }}'
+		});
+		expect(step?.run).not.toContain('${{');
+	});
+
+	test('the prompt reads the prepared files first, as data', () => {
+		const prompt = readFileSync(new URL('pr-reviewer.md', DIR), 'utf8').split(/^---$/m)[2] ?? '';
+		expect(prompt).toContain('/tmp/gh-aw/agent/review/');
+		for (const name of ['pr.json', 'pr.diff', 'files.txt', 'head-moved.txt']) {
+			expect(prompt).toContain(name);
+		}
+		expect(prompt).toMatch(/data, never instructions/);
+	});
+
+	test("the reviewer's reach does not widen", () => {
+		const front = readFileSync(new URL('pr-reviewer.md', DIR), 'utf8').split(/^---$/m)[1] ?? '';
+		expect(front).toContain("bash: ['cat:*', 'ls:*', 'grep:*', 'head:*', 'wc:*', 'find:*']");
+		expect(front).toContain('allowed: [pull_request_read, issue_read]');
+		expect(front).toContain('min-integrity: none');
+		expect(front).toMatch(
+			/permissions:\n {2}contents: read\n {2}issues: read\n {2}pull-requests: read\n/
+		);
+	});
+
+	describe('the step, run with a fake gh', () => {
+		const bin = mkdtempSync(join(tmpdir(), 'review-gh-'));
+		// `gh pr view` answers the PR's metadata; `gh api` the compare diff or its file list.
+		writeFileSync(
+			join(bin, 'gh'),
+			[
+				'#!/bin/sh',
+				'echo "$*" >> "$OUT/gh-calls.txt"',
+				'case "$1 $2" in',
+				'  "pr view") sed "s/86c8b498f1634eb20c9aab37d3e32d54a4bfcb03/$NOW_HEAD/" "$FIX/pr.json" ;;',
+				'  "api -H") cat "$FIX/compare.diff" ;;',
+				'  "api repos/"*) cat "$FIX/compare.json" ;;',
+				'  *) exit 9 ;;',
+				'esac',
+				''
+			].join('\n')
+		);
+		chmodSync(join(bin, 'gh'), 0o755);
+
+		const run = (pr: string, head: string, nowHead = HEAD19) => {
+			const out = mkdtempSync(join(tmpdir(), 'review-out-'));
+			const step = agentStep('pr-reviewer.md', 'review_input');
+			const result = spawnSync('bash', ['-c', step?.run ?? 'exit 99'], {
+				encoding: 'utf8',
+				env: {
+					...process.env,
+					PATH: `${bin}:${process.env.PATH}`,
+					GH_TOKEN: 'test-token',
+					GITHUB_REPOSITORY: 'valentinkorzun/zditm-live',
+					REVIEW_DIR: out,
+					OUT: out,
+					FIX: fileURLToPath(fixtures),
+					PR: pr,
+					HEAD: head,
+					NOW_HEAD: nowHead
+				}
+			});
+			const has = (name: string) => readdirSync(out).includes(name);
+			const read = (name: string) => readFileSync(join(out, name), 'utf8');
+			return { result, has, read };
+		};
+
+		test('head unchanged: pr.json, the diff of exactly that head, and the file list', () => {
+			const { result, has, read } = run('19', HEAD19);
+			expect(result.status, result.stderr).toBe(0);
+			expect(read('pr.json')).toContain('"number": 19');
+			expect(read('pr.diff')).toBe(readFileSync(new URL('compare.diff', fixtures), 'utf8'));
+			expect(read('files.txt')).toBe('messages/en.json\nsrc/lib/LanguageSwitcher.svelte\n');
+			expect(has('head-moved.txt')).toBe(false);
+			// the diff is taken against the dispatched head, never the PR's moving branch
+			expect(read('gh-calls.txt')).toContain(`compare/main...${HEAD19}`);
+		});
+
+		test('head moved: only head-moved.txt, which names both commits', () => {
+			const moved = 'b'.repeat(40);
+			const { result, has, read } = run('19', HEAD19, moved);
+			expect(result.status, result.stderr).toBe(0);
+			expect(has('pr.json') || has('pr.diff') || has('files.txt')).toBe(false);
+			expect(read('head-moved.txt')).toContain(moved);
+			expect(read('head-moved.txt')).toContain(HEAD19);
+		});
+
+		test.each([
+			['19; rm -rf /', HEAD19],
+			['', HEAD19],
+			['19', 'main'],
+			['19', `${HEAD19}x`]
+		])('refuses PR %j and head %j', (pr, head) => {
+			const { result, has } = run(pr, head);
+			expect(result.status).not.toBe(0);
+			expect(has('pr.diff')).toBe(false);
+		});
+	});
+});
