@@ -3,5 +3,8 @@
 	"app_tagline": "Odjazdy i lokalizacja pojazdów na żywo: szczecińskie autobusy i tramwaje",
 	"data_source_label": "Dane:",
 	"language_label": "Język",
-	"language_code": "PL"
+	"language_code": "PL",
+	"departure_now": "teraz",
+	"departure_canceled": "odwołany",
+	"departure_minutes_unit": "min"
 }
