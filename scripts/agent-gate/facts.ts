@@ -377,12 +377,7 @@ function isCoachPr(raw: Raw): boolean {
 
 type FixFacts = Pick<
 	PrFacts,
-	| 'fixAttempts'
-	| 'fixPending'
-	| 'fixAnswer'
-	| 'fixerRefused'
-	| 'fixerRetryAt'
-	| 'fixerQuotaHold'
+	'fixAttempts' | 'fixPending' | 'fixAnswer' | 'fixerRefused' | 'fixerRetryAt' | 'fixerQuotaHold'
 > & { fixHeads: string[]; lastFixSkipped: boolean };
 
 /**

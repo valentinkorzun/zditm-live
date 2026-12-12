@@ -10,7 +10,9 @@
 			"mergeable": true,
 			"labels": [{ "name": "agent" }]
 		},
-		"closingIssues": [{ "number": 48, "state": "OPEN", "labels": { "nodes": [{ "name": "agent" }] } }],
+		"closingIssues": [
+			{ "number": 48, "state": "OPEN", "labels": { "nodes": [{ "name": "agent" }] } }
+		],
 		"files": [
 			{ "filename": "messages/en.json" },
 			{ "filename": "src/lib/zditm/departure-time.spec.ts" },
