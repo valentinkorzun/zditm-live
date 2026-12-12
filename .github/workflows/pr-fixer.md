@@ -35,7 +35,7 @@ on:
         set -u
         r=$(curl -sS -m 20 -H "Authorization: $ZAI_KEY" https://api.z.ai/api/monitor/usage/quota/limit) || { echo "::warning title=z.ai quota::z.ai quota not read; the run goes on"; exit 0; }
         printf '%s' "$r" | python3 -I -c '
-        import datetime, json, os, re, sys
+        import datetime, json, os, re, sys, time
         try:
             limits = json.loads(sys.stdin.read())["data"]["limits"]
             assert isinstance(limits, list)
@@ -51,13 +51,16 @@ on:
             seen = ", ".join(dict.fromkeys(types)) or "none"
             print(f"::warning title=z.ai quota::no known quota limit in the z.ai answer (types seen: {seen}); the run goes on")
             sys.exit(0)
-        at = datetime.datetime.fromtimestamp(reset / 1000, datetime.timezone.utc).strftime("%H:%M")
+        d = datetime.datetime.fromtimestamp(reset / 1000, datetime.timezone.utc)
+        at = ("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")[d.weekday()] + d.strftime(" %Y-%m-%d %H:%M")
+        ahead = reset - time.time() * 1000
+        window = "" if ahead <= 0 else "likely the 5-hour limit" if ahead <= 5 * 3600 * 1000 else "likely the weekly limit"
         limit = int(os.environ["LIMIT"])
         reading = f"z.ai quota {pct}% used (fullest of {len(ls)} limit" + ("" if len(ls) == 1 else "s")
         if pct >= limit:
-            print(f"::notice title=z.ai quota::{reading}), this agent stops at {limit}%; resets at {at} UTC; run skipped")
+            print(f"::notice title=z.ai quota::{reading}), this agent stops at {limit}%; " + (window + "; " if window else "") + f"resets {at} UTC; run skipped")
             sys.exit(1)
-        print(f"{reading}, resets at {at} UTC); this agent stops at {limit}%; the run goes on")
+        print(f"{reading}, " + (window + ", " if window else "") + f"resets {at} UTC); this agent stops at {limit}%; the run goes on")
         '
 if: ${{ needs.pre_activation.outputs.zai_quota_result == 'success' }}
 # The gate finds its fixer runs by this name (facts.ts `fixerRunName`), as it does the reviewer's.

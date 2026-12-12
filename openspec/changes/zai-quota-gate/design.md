@@ -189,6 +189,18 @@ dispatched worker's end wakes nobody today.
      cron, and its job watches for up to 45 minutes. We differ: no long-running job; the gate is
      woken by the worker's own end and by the cron.
 
+8. **The reset carries its date, and the texts say which limit it likely is (owner, 2026-12-12).**
+   - Run 48923357095 logged `71% used … resets at 15:52 UTC`, 12 hours away: the weekly limit,
+     though the text could as well have meant today or in five days. The answer still does not name
+     the window (two `CREDIT_LIMIT` entries with `percentage` and `nextResetTime` only).
+   - The texts now say `resets Sat 2026-12-12 15:52 UTC` and, when the reset is ahead, `likely the
+     5-hour limit` (up to 5 hours away) or `likely the weekly limit` (more). "Likely": it is inferred
+     from the distance to the reset, not read from the answer.
+   - The gate reads a dated notice as that instant and calls it stale only when it had passed by the
+     end of the run. So a weekly stop waits for the weekly reset instead of being re-checked every 30
+     minutes (and spending the three run attempts on it). Notices in the older `resets at HH:MM`
+     form are read as before.
+
 ## Risks / Trade-offs
 
 - [The cron is late or dropped after a reset] → the re-run waits for the next gate trigger. Each CI

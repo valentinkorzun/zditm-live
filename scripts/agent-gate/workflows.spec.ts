@@ -310,20 +310,23 @@ describe('the z.ai quota step (change zai-quota-gate, decisions 1 to 3)', () => 
 				const answer = readFileSync(new URL(fixture, fixtureDir), 'utf8');
 				const quota = parseQuota(answer);
 				const skip = quota !== null && quota.percent >= limit;
+				// the script tells the window from its own clock; the reference gets the same moment
+				const now = new Date();
 				const result = run(file, fixture);
 				expect(result.status, result.stderr).toBe(skip ? 1 : 0);
 				if (quota === null) {
 					// fail-open stays (decision 3), but loudly: a run summary warning names the types
 					expect(result.stdout).toContain(unknownLimitWarning(limitTypes(answer)));
 				} else if (!skip) {
-					expect(result.stdout).toContain(goOnLine(quota, limit));
+					expect(result.stdout).toContain(goOnLine(quota, limit, now));
 				}
 				if (skip && quota) {
-					expect(result.stdout).toContain(skipNotice(quota, limit));
+					expect(result.stdout).toContain(skipNotice(quota, limit, now));
 					// the gate reads this notice back from the run's annotations (design decision 4)
 					const message = result.stdout.split('::notice title=z.ai quota::')[1].trim();
 					const read = resetFromNotice([{ title: 'z.ai quota', message }], quota.resetAt);
-					expect(read?.toISOString().slice(11, 16)).toBe(resetTime(quota));
+					expect(read).toEqual(new Date(quota.resetAt.toISOString().slice(0, 16) + ':00Z'));
+					expect(message).toContain(`resets ${resetTime(quota)} UTC`);
 				}
 			}
 		);

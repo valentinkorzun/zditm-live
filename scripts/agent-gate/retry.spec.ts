@@ -50,6 +50,34 @@ describe('reset times from the stopped run itself (design decision 4)', () => {
 		).toEqual(new Date('2026-12-11T15:20:00Z'));
 	});
 
+	// Since 2026-12-12 the notice carries the date (quota.ts resetTime), so a weekly reset days away
+	// is a time to wait for, not a stale reading.
+	const dated = (at: string) => ({
+		title: 'z.ai quota',
+		message: `z.ai quota 85% used (fullest of 2 limits), this agent stops at 80%; likely the weekly limit; resets ${at} UTC; run skipped`
+	});
+
+	test('a dated notice gives that date and time, even days after the run', () => {
+		expect(
+			resetFromNotice([dated('Thu 2026-12-17 09:33')], new Date('2026-12-12T03:10:00Z'))
+		).toEqual(new Date('2026-12-17T09:33:00Z'));
+		expect(
+			resumeAt({
+				notices: [dated('Thu 2026-12-17 09:33')],
+				log: '',
+				endedAt: new Date('2026-12-12T03:10:00Z')
+			})
+		).toEqual(new Date('2026-12-17T09:58:00Z'));
+	});
+
+	test('a dated notice whose time already passed is stale: 30 minutes after the run', () => {
+		const endedAt = new Date('2026-12-13T14:50:00Z');
+		expect(resetFromNotice([dated('Sun 2026-12-13 14:35')], endedAt)).toBeNull();
+		expect(resumeAt({ notices: [dated('Sun 2026-12-13 14:35')], log: '', endedAt })).toEqual(
+			new Date('2026-12-13T15:20:00Z')
+		);
+	});
+
 	test('no quota notice gives no time', () => {
 		const other = { title: 'Issue check', message: 'issue #14 is closed; run skipped' };
 		expect(resetFromNotice([other], new Date('2026-12-11T14:12:30Z'))).toBeNull();
