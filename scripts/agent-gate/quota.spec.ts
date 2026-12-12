@@ -1,6 +1,14 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, test } from 'vitest';
-import { limitTypes, parseQuota, QUOTA_LIMITS, skipNotice, unknownLimitWarning } from './quota.ts';
+import {
+	goOnLine,
+	limitTypes,
+	parseQuota,
+	QUOTA_LIMITS,
+	resetTime,
+	skipNotice,
+	unknownLimitWarning
+} from './quota.ts';
 
 const fixture = (name: string) =>
 	readFileSync(new URL(`fixtures/zai-quota/${name}`, import.meta.url), 'utf8');
@@ -69,10 +77,37 @@ describe('limitTypes', () => {
 });
 
 describe('the quota step’s texts', () => {
-	test('a skip notice names the fullest limit and ends with the reset the gate reads', () => {
-		const quota = { percent: 85, resetAt: new Date('2026-12-13T14:35:30Z'), limits: 2 };
-		expect(skipNotice(quota, 80)).toBe(
-			'::notice title=z.ai quota::z.ai quota 85% used (fullest of 2 limits), this agent stops at 80%; resets at 14:35 UTC; run skipped'
+	// "resets at 15:52 UTC" on run 48923357095 (71% used) was 12 h away: it could have meant today
+	// or in five days. The date and the likely window say which (owner, 2026-12-12).
+	const quota = { percent: 85, resetAt: new Date('2026-12-13T14:35:30Z'), limits: 2 };
+
+	test('a skip notice names the fullest limit, its likely window and the dated reset the gate reads', () => {
+		expect(skipNotice(quota, 80, new Date('2026-12-13T11:00:00Z'))).toBe(
+			'::notice title=z.ai quota::z.ai quota 85% used (fullest of 2 limits), this agent stops at 80%; likely the 5-hour limit; resets Sun 2026-12-13 14:35 UTC; run skipped'
+		);
+	});
+
+	test('a run that goes on says the same, more than 5 hours from the reset: the weekly limit', () => {
+		expect(goOnLine({ ...quota, percent: 71 }, 80, new Date('2026-12-12T03:08:58Z'))).toBe(
+			'z.ai quota 71% used (fullest of 2 limits, likely the weekly limit, resets Sun 2026-12-13 14:35 UTC); this agent stops at 80%; the run goes on'
+		);
+	});
+
+	test('the window is told by the distance to the reset: up to 5 hours is the 5-hour limit', () => {
+		const at = (iso: string) => goOnLine(quota, 90, new Date(iso));
+		expect(at('2026-12-13T09:35:30Z')).toContain('likely the 5-hour limit');
+		expect(at('2026-12-13T09:35:29Z')).toContain('likely the weekly limit');
+	});
+
+	test('a reset that already passed (a lagging reading) names no window', () => {
+		expect(goOnLine(quota, 90, new Date('2026-12-13T15:00:00Z'))).toBe(
+			'z.ai quota 85% used (fullest of 2 limits, resets Sun 2026-12-13 14:35 UTC); this agent stops at 90%; the run goes on'
+		);
+	});
+
+	test('the reset carries its weekday and date in UTC, whatever the local time zone', () => {
+		expect(resetTime({ ...quota, resetAt: new Date('2026-12-17T23:59:59Z') })).toBe(
+			'Thu 2026-12-17 23:59'
 		);
 	});
 

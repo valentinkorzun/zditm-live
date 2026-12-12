@@ -15,13 +15,23 @@ export const RESET_MARGIN_MS = 25 * 60 * 1000;
 export const STALE_NOTICE_WAIT_MS = 30 * 60 * 1000;
 
 /**
- * The quota step's notice (`… resets at HH:MM UTC; run skipped`): the first such time at or after
- * the run ended; `stale` when that is more than the 5-hour window after the end (the reading still
- * showed a reset that had passed); null without the notice.
+ * The quota step's notice: `… resets Sat 2026-12-12 15:52 UTC; run skipped` since 2026-12-12, or
+ * `… resets at HH:MM UTC; run skipped` before. A dated reset is that instant, `stale` when it had
+ * already passed at the end of the run. An undated one is the first such time at or after the run
+ * ended, `stale` when that is more than the 5-hour window after the end (the reading still showed
+ * a reset that had passed). Null without the notice.
  */
 function noticeReset(notices: readonly Notice[], endedAt: Date): Date | 'stale' | null {
 	for (const n of notices) {
 		if (n.title !== 'z.ai quota') continue;
+		const dated = /resets [A-Z][a-z]{2} (\d{4}-\d{2}-\d{2}) (\d{2}:\d{2}) UTC; run skipped$/.exec(
+			n.message
+		);
+		if (dated) {
+			const at = new Date(`${dated[1]}T${dated[2]}:00Z`);
+			if (Number.isNaN(at.getTime())) continue;
+			return at.getTime() < endedAt.getTime() - 60_000 ? 'stale' : at;
+		}
 		const m = /resets at (\d{2}):(\d{2}) UTC; run skipped$/.exec(n.message);
 		if (!m) continue;
 		const at = new Date(endedAt);

@@ -79,14 +79,30 @@ function reading(quota: Quota): string {
 	return `z.ai quota ${quota.percent}% used (fullest of ${quota.limits} limit${quota.limits === 1 ? '' : 's'}`;
 }
 
-/** The notice of a skipped run. It ends with the reset the gate reads back (retry.ts). */
-export function skipNotice(quota: Quota, limit: number): string {
-	return `::notice title=z.ai quota::${reading(quota)}), this agent stops at ${limit}%; resets at ${resetTime(quota)} UTC; run skipped`;
+/** z.ai's short window; a reset further away than this is the weekly limit's (design decision 8). */
+export const SHORT_WINDOW_MS = 5 * 60 * 60 * 1000;
+
+/**
+ * Which allowance the fullest limit likely is. The answer does not name it (CREDIT_LIMIT twice),
+ * so it is told by the distance from `now` to the reset: up to 5 hours the 5-hour limit, more the
+ * weekly one; a reset that already passed (a lagging reading) names none.
+ */
+function windowGuess(quota: Quota, now: Date): string | null {
+	const ahead = quota.resetAt.getTime() - now.getTime();
+	if (ahead <= 0) return null;
+	return ahead <= SHORT_WINDOW_MS ? 'likely the 5-hour limit' : 'likely the weekly limit';
+}
+
+/** The notice of a skipped run. It ends with the dated reset the gate reads back (retry.ts). */
+export function skipNotice(quota: Quota, limit: number, now: Date): string {
+	const window = windowGuess(quota, now);
+	return `::notice title=z.ai quota::${reading(quota)}), this agent stops at ${limit}%; ${window ? `${window}; ` : ''}resets ${resetTime(quota)} UTC; run skipped`;
 }
 
 /** The log line of a run that goes on. */
-export function goOnLine(quota: Quota, limit: number): string {
-	return `${reading(quota)}, resets at ${resetTime(quota)} UTC); this agent stops at ${limit}%; the run goes on`;
+export function goOnLine(quota: Quota, limit: number, now: Date): string {
+	const window = windowGuess(quota, now);
+	return `${reading(quota)}, ${window ? `${window}, ` : ''}resets ${resetTime(quota)} UTC); this agent stops at ${limit}%; the run goes on`;
 }
 
 /** The warning of a run that goes on because the answer had no known limit type. */
@@ -94,7 +110,10 @@ export function unknownLimitWarning(types: readonly string[]): string {
 	return `::warning title=z.ai quota::no known quota limit in the z.ai answer (types seen: ${types.length ? types.join(', ') : 'none'}); the run goes on`;
 }
 
-/** `HH:MM` UTC of a reset, for notices and gate logs. */
+const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'] as const;
+
+/** `Sat 2026-12-12 15:52`, the reset in UTC, for notices and gate logs: a weekly reset is days away. */
 export function resetTime(quota: Quota): string {
-	return quota.resetAt.toISOString().slice(11, 16);
+	const iso = quota.resetAt.toISOString();
+	return `${WEEKDAYS[quota.resetAt.getUTCDay()]} ${iso.slice(0, 10)} ${iso.slice(11, 16)}`;
 }
