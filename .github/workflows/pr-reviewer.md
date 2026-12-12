@@ -88,9 +88,10 @@ network:
 # is unreadable, and at `none` (design 12) every stranger's issue comment was readable too. So code
 # prepares the PR, the diff and the issue with trusted comments only (step below), and the agent
 # reads those and the checkout of main with read-only commands (no git). Its one write, the
-# verdict, is advice the gate re-checks.
+# verdict, is advice the gate re-checks. No `find` (change harden-agent-workflows, L1): its
+# `-exec` runs any command, and `ls`, `grep -r` and the Glob tool find files without it.
 tools:
-  bash: ['cat:*', 'ls:*', 'grep:*', 'head:*', 'wc:*', 'find:*']
+  bash: ['cat:*', 'ls:*', 'grep:*', 'head:*', 'wc:*']
   github: false
 # Default GITHUB_TOKEN: the review comes from github-actions[bot], a different identity from the PR
 # author (the agents App), so a real APPROVE is allowed.
@@ -100,7 +101,11 @@ safe-outputs:
     target: ${{ github.event.inputs.pr }}
     commit-id: ${{ github.event.inputs.head }}
     allowed-events: [APPROVE, REQUEST_CHANGES]
-    required-labels: [agent]
+    # No `required-labels` (change harden-agent-workflows, L3): gh-aw v1.4.8's review handler reads
+    # `required_labels`, but its compiler drops the key for this output, so the line was a promise
+    # the lock never kept. The label is enforced in code: the gate only reads verdicts on PRs the
+    # App opened with the label `agent` (scripts/agent-gate/decide.ts, isAgentPr), and the target
+    # and commit are fixed above.
   noop:
     report-as-issue: false
 timeout-minutes: 20
@@ -233,7 +238,7 @@ Read:
    there is no `head-moved.txt`), submit no review and call `report_incomplete` naming the missing
    file.
 
-2. From the checkout of `main` (`cat`, `grep`, `find`): `AGENTS.md` and the accepted specs in
+2. From the checkout of `main` (`cat`, `ls`, `grep -r`): `AGENTS.md` and the accepted specs in
    `openspec/specs/` that the change touches.
 
 Judge, with the guide `.claude/skills/zditm-review/SKILL.md` in the checkout (where specs, messages

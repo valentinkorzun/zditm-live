@@ -102,7 +102,16 @@ network:
 # open agent PR whose head is still the dispatched one (else only head-moved.txt), and checks out
 # its branch at that head, with origin/<branch> as the base gh-aw builds the push from. It runs from
 # main's checkout, before the branch replaces it; inputs reach it only through env.
+# Change harden-agent-workflows (M5): the installs run first, from main's checkout too. These steps
+# run on the runner, outside the agent's sandbox, so after fix_input switches to the agent's branch
+# no step may run its code (npm ci runs lifecycle scripts such as `prepare`). The lockfile is a
+# path no agent may change (scripts/agent-gate/paths.ts), so main has the same dependencies.
 steps:
+  - name: Install dependencies
+    run: npm ci
+  # No --with-deps: the runner image already has Chromium's system libraries (as in ci.yml).
+  - name: Install Chromium for the component tests
+    run: npx playwright install chromium
   - name: Prepare the PR for the fix
     id: fix_input
     env:
@@ -111,11 +120,6 @@ steps:
       HEAD: ${{ github.event.inputs.head }}
     run: |
       node scripts/agent-gate/fix-input.ts
-  - name: Install dependencies
-    run: npm ci
-  # No --with-deps: the runner image already has Chromium's system libraries (as in ci.yml).
-  - name: Install Chromium for the component tests
-    run: npx playwright install chromium
 tools:
   # 300 s per Bash command: verify and a red browser test file outlive the 60 s default, and a
   # command moved to the background was started again up to 7 times (coach run 2026-12-12).
@@ -138,6 +142,11 @@ tools:
   edit:
   github:
     toolsets: [pull_requests, issues]
+    # Change harden-agent-workflows (L4): this repository only. Without allowed-repos gh-aw's
+    # automatic lockdown lets the agent read any public repository; with it the compiler needs an
+    # explicit floor, here the public-repo default.
+    allowed-repos: [valentinkorzun/zditm-live]
+    min-integrity: approved
 safe-outputs:
   github-app:
     client-id: ${{ vars.AGENTS_APP_CLIENT_ID }}
