@@ -338,6 +338,79 @@ function agentStep(file: string, id: string): Step | null {
 	return { lines: step, env, run: runAt === -1 ? null : body.map((l) => l.slice(6)).join('\n') };
 }
 
+/** The frontmatter's top-level `engine:` fields, and the variables under its `env:`. */
+function engine(file: string): { fields: Record<string, string>; env: Record<string, string> } {
+	const source = readFileSync(new URL(file, DIR), 'utf8');
+	const lines = (source.split(/^---$/m)[1] ?? '').split('\n');
+	const start = lines.findIndex((line) => /^engine:\s*$/.test(line));
+	const fields: Record<string, string> = {};
+	const env: Record<string, string> = {};
+	if (start === -1) return { fields, env };
+	let inEnv = false;
+	for (const line of lines.slice(start + 1)) {
+		if (/^\s*(#.*)?$/.test(line)) continue;
+		if (/^\S/.test(line)) break; // the next top-level key ends `engine:`
+		const field = line.match(/^ {2}([a-z][a-z0-9-]*):\s*(.*?)\s*(#.*)?$/);
+		if (field) {
+			inEnv = field[1] === 'env';
+			fields[field[1]] = field[2];
+			continue;
+		}
+		const variable = line.match(/^ {4}([A-Z][A-Z0-9_]*):\s*(.*?)\s*(#.*)?$/);
+		if (variable && inEnv) env[variable[1]] = variable[2].replace(/^(['"])(.*)\1$/, '$2');
+	}
+	return { fields, env };
+}
+
+/**
+ * The models every GLM Coding Plan may use (docs.z.ai/devpack/overview, read 2026-12-12: "All
+ * plans support GLM-5.4, GLM-5.3 and GLM-5.3-Flash").
+ */
+const CODING_PLAN_MODELS = ['glm-5.4', 'glm-5.3', 'glm-5.3-flash'];
+
+describe('z.ai models and thinking effort (owner, 2026-12-12)', () => {
+	test.each(QUOTA_STEP_WORKFLOWS)(
+		'%s runs glm-5.4 and falls back only to glm-5.3-flash, a Coding Plan model',
+		(file) => {
+			const { fields } = engine(file);
+			expect(fields.model).toBe('glm-5.4');
+			const fallbacks = (fields['fallback-models'] ?? '')
+				.replace(/^\[|\]$/g, '')
+				.split(',')
+				.map((model) => model.trim())
+				.filter(Boolean);
+			expect(fallbacks).toEqual(['glm-5.3-flash']);
+			for (const model of [fields.model, ...fallbacks]) expect(CODING_PLAN_MODELS).toContain(model);
+		}
+	);
+
+	test('the issue-worker agent asks for medium effort, sent although Claude Code does not know glm-5.4', () => {
+		const { fields, env } = engine('issue-worker.md');
+		expect(fields.args).toBe("['--effort', 'medium']");
+		expect(env.CLAUDE_CODE_ALWAYS_ENABLE_EFFORT).toBe('1');
+		expect(env.CLAUDE_CODE_EFFORT_LEVEL).toBeUndefined();
+	});
+
+	test("the worker's threat detection keeps z.ai's default max effort: only the agent's is lowered", () => {
+		const lock = readFileSync(new URL('issue-worker.lock.yml', DIR), 'utf8');
+		const detection = lock.slice(lock.indexOf('\n  detection:\n'));
+		const agent = lock.slice(lock.indexOf('\n  agent:\n'), lock.indexOf('\n  detection:\n'));
+		expect(agent).toContain('--effort medium');
+		expect(detection).not.toContain('--effort');
+		expect(detection).toMatch(/^ {10}CLAUDE_CODE_EFFORT_LEVEL: max$/m);
+		expect(agent).not.toMatch(/CLAUDE_CODE_EFFORT_LEVEL/);
+	});
+
+	test.each(QUOTA_STEP_WORKFLOWS.filter((file) => file !== 'issue-worker.md'))(
+		'%s keeps its thinking as it is: no effort set',
+		(file) => {
+			const { env } = engine(file);
+			expect(env.CLAUDE_CODE_EFFORT_LEVEL).toBeUndefined();
+			expect(env.CLAUDE_CODE_ALWAYS_ENABLE_EFFORT).toBeUndefined();
+		}
+	);
+});
+
 describe('the reviewer gets the diff before its agent starts (agent-runtime design 18)', () => {
 	const HEAD19 = '86c8b498f1634eb20c9aab37d3e32d54a4bfcb03';
 	const fixtures = new URL('fixtures/review-input/', import.meta.url);
