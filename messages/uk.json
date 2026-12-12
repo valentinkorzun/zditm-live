@@ -4,6 +4,10 @@
 	"data_source_label": "Дані:",
 	"language_label": "Мова",
 	"language_code": "UK",
+	"stop_search_label": "Знайти зупинку",
+	"stop_search_loading": "Завантаження зупинок…",
+	"stop_search_failed": "Не вдалося завантажити зупинки.",
+	"stop_search_results_label": "Відповідні зупинки",
 	"departure_now": "зараз",
 	"departure_canceled": "скасовано",
 	"departure_minutes_unit": "хв"

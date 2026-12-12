@@ -4,6 +4,10 @@
 	"data_source_label": "Data:",
 	"language_label": "Language",
 	"language_code": "EN",
+	"stop_search_label": "Find a stop",
+	"stop_search_loading": "Loading stops…",
+	"stop_search_failed": "The stops could not be loaded.",
+	"stop_search_results_label": "Matching stops",
 	"departure_now": "now",
 	"departure_canceled": "canceled",
 	"departure_minutes_unit": "min"
