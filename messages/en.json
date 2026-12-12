@@ -3,5 +3,8 @@
 	"app_tagline": "Live departures and vehicles for Szczecin buses and trams",
 	"data_source_label": "Data:",
 	"language_label": "Language",
-	"language_code": "EN"
+	"language_code": "EN",
+	"departure_now": "now",
+	"departure_canceled": "canceled",
+	"departure_minutes_unit": "min"
 }
