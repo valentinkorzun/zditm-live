@@ -17,7 +17,9 @@ export const QUOTA_LIMITS = {
 	'issue-worker': 80,
 	'pr-reviewer': 90,
 	'ci-doctor': 70,
-	'agent-coach': 60
+	'agent-coach': 60,
+	// change pr-fixer, design 10: the worker's limit, as it does the worker's job on one PR
+	'pr-fixer': 80
 } as const;
 
 export type QuotaWorkflow = keyof typeof QUOTA_LIMITS;
