@@ -25,6 +25,10 @@ PWA for Szczecin buses and trams on the ZDiTM open API. Read before working:
 - An agent PR may change only the paths in `scripts/agent-gate/paths.ts` (`ALLOWED_PATHS`; a proven
   coach PR: `COACH_PATHS`); the gate sends back or closes any other.
 - The Agent PR gate (`scripts/agent-gate/`, `.github/workflows/agent-pr-gate.yml`) merges agent PRs; agents never merge.
+- A fixable defect (reviewer "changes", Verify failed, conflict) keeps the PR open: the gate starts
+  the PR fixer (`pr-fixer.md`, input from `scripts/agent-gate/fix-input.ts`), which pushes one fix
+  to that PR's branch, at most two attempts per PR. Then the gate labels the PR `agent-needs-owner`
+  and leaves it alone until the owner removes the label.
 - Code decides, AI proposes: an agent's write target comes from its trigger, never from the model
   (`scripts/agent-gate/workflows.spec.ts` fails on `target: "*"`). ci-doctor labels its issues `ci`;
   only the owner adds `agent`. Only the PR reviewer reads PR diffs (`min-integrity: none`).

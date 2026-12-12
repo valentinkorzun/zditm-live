@@ -1,7 +1,16 @@
 import { COACH_WORKFLOW, isCoachRun, workflowOfBody, type RawActionsRun } from './coach.ts';
-import { isAgentPr, type PrFacts } from './decide.ts';
+import { AGENT_AUTHOR, isAgentPr, type PrFacts } from './decide.ts';
 import { learnedBlockProblem } from './learned.ts';
-import { GATE_LOGIN, isCoachWaits, isNeedsOwner, isReviewDispatched } from './markers.ts';
+import {
+	fixerAnswer,
+	fixRequestHead,
+	GATE_LOGIN,
+	isCoachWaits,
+	isFixRequested,
+	isNeedsOwner,
+	isReviewDispatched,
+	NEEDS_OWNER_LABEL
+} from './markers.ts';
 import { resumeAt, type Notice } from './retry.ts';
 import { verdictFor, verdictReview, type Review } from './verdict.ts';
 
@@ -15,6 +24,8 @@ export type RawPr = {
 	head: { sha: string };
 	/** `null` while GitHub is still computing it. */
 	mergeable: boolean | null;
+	/** The PR's labels; agent-needs-owner hands it to the owner (change pr-fixer, design 4). */
+	labels?: { name: string }[];
 };
 export type RawFile = { filename: string; previous_filename?: string };
 export type RawCheckRun = {
@@ -107,7 +118,36 @@ export type Raw = {
 	 * there), read by run.ts only for a coach PR that changes it (change agent-coach, design 4).
 	 */
 	agentsMd?: { base: string | null; head: string | null };
+	/**
+	 * The PR fixer's recent runs (`actions/workflows/pr-fixer.lock.yml/runs`), any PR; run.ts reads
+	 * the jobs of the unfinished ones, as for the reviewer (change pr-fixer).
+	 */
+	fixerRuns?: RawRun[];
+	/** The gate's fixer runs for this PR that the quota step skipped, with their notices. */
+	fixerQuotaSkips?: { runId: number; notices: Notice[] }[];
 };
+
+/** The run name pr-fixer.md gives a dispatch for `pr` and `head`; workflows.spec.ts pins it. */
+export function fixerRunName(pr: number, head: string): string {
+	return `PR fixer #${pr} ${head}`;
+}
+
+/**
+ * The finished PR fixer runs the gate itself dispatched for PR `pr`, any head: the run name says
+ * which PR, and the actor says the gate's token started it. A hand dispatch never matches.
+ */
+export function gateFixerRuns(runs: readonly RawRun[], pr: number): (RawRun & { id: number })[] {
+	return runs.filter(
+		(r): r is RawRun & { id: number } =>
+			r.id !== undefined &&
+			reviewerRunFinished(r) &&
+			(r.display_title ?? '').startsWith(`PR fixer #${pr} `) &&
+			r.triggering_actor?.login === GATE_LOGIN
+	);
+}
+
+/** A fix request with no answer stays in flight this long after the gate made it (design 11). */
+export const FIX_PENDING_MS = 60 * 60 * 1000;
 
 /** The run name pr-reviewer.md gives a dispatch for `pr` and `head`; workflows.spec.ts pins it. */
 export function reviewerRunName(pr: number, head: string): string {
@@ -242,6 +282,10 @@ export type Gathered =
 			earlierAttempts: number[];
 			/** The newest gate reviewer run for this head was skipped by the z.ai quota. */
 			lastReviewSkipped: boolean;
+			/** The heads the gate asked fixes for, oldest first (change pr-fixer). */
+			fixHeads: string[];
+			/** The newest gate fixer run for this head was skipped by the z.ai quota. */
+			lastFixSkipped: boolean;
 	  }
 	| { kind: 'unknown'; reason: string };
 
@@ -331,6 +375,84 @@ function isCoachPr(raw: Raw): boolean {
 	return run?.id === footer.runId && isCoachRun(run, repo);
 }
 
+type FixFacts = Pick<
+	PrFacts,
+	| 'fixAttempts'
+	| 'fixPending'
+	| 'fixAnswer'
+	| 'fixerRefused'
+	| 'fixerRetryAt'
+	| 'fixerQuotaHold'
+> & { fixHeads: string[]; lastFixSkipped: boolean };
+
+/**
+ * What the gate knows about the PR fixer on this PR (change pr-fixer, design 3, 10 and 11). The
+ * attempts are the gate's own fix requests (by GATE_LOGIN) over all heads, minus its fixer runs for
+ * this PR that the quota skipped; the answer counts only from the agents' App, for the current
+ * head, after the newest request for it. A request is in flight while it has no answer and the
+ * fixer runs for this head or the request is under FIX_PENDING_MS old, unless the gate's newest
+ * fixer run for the head was a quota skip (then `fixerQuotaHold` decides when to ask again).
+ */
+function fixFactsOf(raw: Raw, now: Date): FixFacts {
+	const { number: pr } = raw.pr;
+	const head = raw.pr.head.sha;
+	const runs = raw.fixerRuns ?? [];
+	const requests = raw.comments
+		.filter((c) => c.user?.login === GATE_LOGIN && isFixRequested(c.body ?? ''))
+		.toSorted((a, b) => Date.parse(a.created_at) - Date.parse(b.created_at));
+	const fixHeads = requests.map((c) => fixRequestHead(c.body ?? '') ?? '');
+	const gateRuns = gateFixerRuns(runs, pr).toSorted(
+		(a, b) => Date.parse(b.updated_at) - Date.parse(a.updated_at)
+	);
+	const skipped = new Map((raw.fixerQuotaSkips ?? []).map((s) => [s.runId, s.notices]));
+	const skips = gateRuns.filter((r) => skipped.has(r.id));
+	const fixAttempts = Math.max(0, requests.length - skips.length);
+	const newestForHead = gateRuns.find((r) => r.display_title === fixerRunName(pr, head));
+	const lastFixSkipped = newestForHead !== undefined && skipped.has(newestForHead.id);
+
+	let fixerQuotaHold = '';
+	const [newestSkip] = skips;
+	if (newestSkip) {
+		const at = resumeAt({
+			notices: skipped.get(newestSkip.id) ?? [],
+			log: '',
+			endedAt: new Date(newestSkip.updated_at)
+		});
+		if (at.getTime() > now.getTime()) {
+			fixerQuotaHold = `The z.ai quota skipped the PR fixer for ${head} (run ${newestSkip.id}); the gate asks again after ${at.toISOString().slice(11, 16)} UTC.`;
+		}
+	}
+
+	const asked = requests.filter((c) => isFixRequested(c.body ?? '', head)).at(-1);
+	const askedAt = asked ? Date.parse(asked.created_at) : null;
+	const fixAnswer =
+		raw.comments
+			.filter((c) => c.user?.login === AGENT_AUTHOR)
+			.filter((c) => askedAt === null || Date.parse(c.created_at) > askedAt)
+			.toSorted((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at))
+			.map((c) => fixerAnswer(c.body))
+			.find((a) => a !== null && a.head === head) ?? null;
+	const running = runs.some(
+		(r) => !reviewerRunFinished(r) && r.display_title === fixerRunName(pr, head)
+	);
+	const fixPending =
+		askedAt !== null &&
+		fixAnswer === null &&
+		!lastFixSkipped &&
+		(running || now.getTime() - askedAt < FIX_PENDING_MS);
+	const refusal = reviewerRefusal(runs, now);
+	return {
+		fixAttempts,
+		fixPending,
+		fixAnswer,
+		fixerRefused: refusal.refused,
+		fixerRetryAt: refusal.retryAt,
+		fixerQuotaHold,
+		fixHeads,
+		lastFixSkipped
+	};
+}
+
 /** The file a coach PR may change only inside its learned block. */
 export const AGENTS_MD = 'AGENTS.md';
 
@@ -373,12 +495,17 @@ export function gatherFacts(raw: Raw, now: Date = new Date()): Gathered {
 		f.previous_filename ? [f.filename, f.previous_filename] : [f.filename]
 	);
 	const coach = isCoachPr(raw);
+	const { fixHeads, lastFixSkipped, ...fixFacts } = fixFactsOf(raw, now);
 	return {
 		kind: 'facts',
 		issue,
 		earlierAttempts,
 		lastReviewSkipped: lastSkipped,
+		fixHeads,
+		lastFixSkipped,
 		facts: {
+			...fixFacts,
+			ownerHold: (pr.labels ?? []).some((l) => l.name === NEEDS_OWNER_LABEL),
 			files,
 			...verifyOf(raw.checkRuns),
 			behindMain: raw.behindBy > 0,

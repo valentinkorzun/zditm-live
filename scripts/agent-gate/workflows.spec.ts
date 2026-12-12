@@ -14,7 +14,7 @@ import {
 	unknownLimitWarning,
 	type QuotaWorkflow
 } from './quota.ts';
-import { reviewerRunName } from './facts.ts';
+import { fixerRunName, reviewerRunName } from './facts.ts';
 import { fixerAnswer } from './markers.ts';
 import { forbiddenFiles } from './paths.ts';
 import { MAX_CHANGED, MAX_RULES } from './learned.ts';
@@ -157,6 +157,16 @@ test('PR reviewer runs carry the PR number and head in the run name (zai-quota-g
 	const template = /^run-name: ['"]?(.*?)['"]?\s*$/m.exec(source)?.[1] ?? '';
 	const named = template.replace('${{ inputs.pr }}', '5').replace('${{ inputs.head }}', 'bbb2222');
 	expect(named).toBe(reviewerRunName(5, 'bbb2222'));
+});
+
+test('PR fixer runs carry the PR number and head, as the gate finds them (change pr-fixer)', () => {
+	const source = readFileSync(new URL('pr-fixer.md', DIR), 'utf8').split(/^---$/m)[1] ?? '';
+	const template = /^run-name: ['"]?(.*?)['"]?\s*$/m.exec(source)?.[1] ?? '';
+	const named = template.replace('${{ inputs.pr }}', '5').replace('${{ inputs.head }}', 'bbb2222');
+	expect(named).toBe(fixerRunName(5, 'bbb2222'));
+	expect(readFileSync(new URL('pr-fixer.lock.yml', DIR), 'utf8')).toContain(
+		'run-name: "PR fixer #${{ inputs.pr }} ${{ inputs.head }}"'
+	);
 });
 
 describe('agent workflows: write targets are set by code', () => {

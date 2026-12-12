@@ -12,6 +12,7 @@ import { COACH_WORKFLOW, workflowOfBody, type RawActionsRun } from './coach.ts';
 import { isAgentPr } from './decide.ts';
 import {
 	AGENTS_MD,
+	gateFixerRuns,
 	gateReviewerRuns,
 	VERIFY_CHECK,
 	type Raw,
@@ -293,16 +294,16 @@ async function rerunPass(agentPrs: readonly OpenPr[]): Promise<void> {
 	}
 }
 
-/** One action for each open agent PR; returns how many PRs failed. */
-async function prPass(agentPrs: readonly OpenPr[]): Promise<number> {
-	const reviewerRuns = (
-		await api<{ workflow_runs: RawRun[] }>(
-			'/actions/workflows/pr-reviewer.lock.yml/runs?per_page=20'
-		)
+/**
+ * The recent runs of an agent workflow. A run GitHub still lists as running may have published its
+ * output and be the one that woke this gate run; its jobs say so (design decision 16), so they are
+ * read for every unfinished run.
+ */
+async function agentRuns(workflow: string): Promise<RawRun[]> {
+	const runs = (
+		await api<{ workflow_runs: RawRun[] }>(`/actions/workflows/${workflow}/runs?per_page=20`)
 	).workflow_runs;
-	// A run GitHub still lists as running may have published its verdict and be the one that woke
-	// this gate run; its jobs say so (design decision 16).
-	for (const run of reviewerRuns) {
+	for (const run of runs) {
 		if (run.status === 'completed' || run.id === undefined) continue;
 		run.jobs = (
 			await api<{ jobs: RawJob[] }>(`/actions/runs/${run.id}/jobs?per_page=100`)
@@ -314,6 +315,13 @@ async function prPass(agentPrs: readonly OpenPr[]): Promise<number> {
 			completed_at
 		}));
 	}
+	return runs;
+}
+
+/** One action for each open agent PR; returns how many PRs failed. */
+async function prPass(agentPrs: readonly OpenPr[]): Promise<number> {
+	const reviewerRuns = await agentRuns('pr-reviewer.lock.yml');
+	const fixerRuns = await agentRuns('pr-fixer.lock.yml');
 	const closedPrs = await closedAgentPrs();
 
 	let failed = 0;
@@ -337,6 +345,12 @@ async function prPass(agentPrs: readonly OpenPr[]): Promise<number> {
 				const { outcome, notices } = await outcomeOf(run.id);
 				if (outcome === 'quota-skipped') quotaSkips.push({ runId: run.id, notices });
 			}
+			// The same for the gate's own finished fixer runs on this PR, any head (change pr-fixer).
+			const fixerQuotaSkips: Raw['quotaSkips'] = [];
+			for (const run of gateFixerRuns(fixerRuns, number)) {
+				const { outcome, notices } = await outcomeOf(run.id);
+				if (outcome === 'quota-skipped') fixerQuotaSkips.push({ runId: run.id, notices });
+			}
 			const raw: Raw = {
 				pr,
 				closingIssues: closing,
@@ -347,7 +361,9 @@ async function prPass(agentPrs: readonly OpenPr[]): Promise<number> {
 				reviewerRuns,
 				closedPrs,
 				comments,
-				quotaSkips
+				quotaSkips,
+				fixerRuns,
+				fixerQuotaSkips
 			};
 			// A coach PR: the run its footer names, and AGENTS.md on both sides when it changes it,
 			// at the merge base so only the PR's own change is judged (change agent-coach, 3 and 4).

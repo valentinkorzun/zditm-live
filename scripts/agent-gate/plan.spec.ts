@@ -1,5 +1,11 @@
 import { describe, expect, test } from 'vitest';
-import { isCoachWaits, isReviewDispatched } from './markers.ts';
+import {
+	fixRequested,
+	handedToOwner,
+	isCoachWaits,
+	isFixRequested,
+	isReviewDispatched
+} from './markers.ts';
 import { plan, type PlanContext } from './plan.ts';
 
 const ctx: PlanContext = {
@@ -10,8 +16,66 @@ const ctx: PlanContext = {
 	reviewTries: 0,
 	ownerNotified: false,
 	previousSkipped: false,
-	coach: false
+	coach: false,
+	fixAttempts: 0,
+	previousFixSkipped: false,
+	fixHeads: []
 };
+
+describe('plan: the PR fixer (change pr-fixer, design 1, 3 and 4)', () => {
+	const HEAD = 'bbb2222';
+	const reason = 'The PR reviewer asked for changes: add a test.';
+
+	test('request-fix marks the request on the PR first, then starts the fixer for this PR and head', () => {
+		expect(plan({ kind: 'request-fix', reason }, { ...ctx, fixAttempts: 1 })).toEqual([
+			{
+				token: 'actions',
+				method: 'POST',
+				path: '/issues/5/comments',
+				body: { body: fixRequested(HEAD, 2, reason) }
+			},
+			{
+				token: 'actions',
+				method: 'POST',
+				path: '/actions/workflows/pr-fixer.lock.yml/dispatches',
+				body: { ref: 'main', inputs: { pr: '5', head: HEAD } }
+			}
+		]);
+	});
+
+	test('after a quota skip the attempt is not new, and the marker says why', () => {
+		const [note] = plan({ kind: 'request-fix', reason }, { ...ctx, previousFixSkipped: true });
+		expect(note.body.body).toBe(fixRequested(HEAD, 1, reason, true));
+		expect(isFixRequested(String(note.body.body), HEAD)).toBe(true);
+	});
+
+	test('request-fix never closes the PR or touches the issue', () => {
+		const calls = plan({ kind: 'request-fix', reason }, ctx);
+		expect(calls.some((c) => c.method === 'PATCH')).toBe(false);
+		expect(calls.some((c) => c.path.startsWith('/issues/12'))).toBe(false);
+	});
+
+	test('hand-to-owner labels the PR agent-needs-owner and tells why and which attempts, no close', () => {
+		const calls = plan(
+			{ kind: 'hand-to-owner', reason: 'The PR fixer found no fix: x' },
+			{ ...ctx, fixHeads: ['aaa1111', HEAD] }
+		);
+		expect(calls).toEqual([
+			{
+				token: 'actions',
+				method: 'POST',
+				path: '/issues/5/labels',
+				body: { labels: ['agent-needs-owner'] }
+			},
+			{
+				token: 'actions',
+				method: 'POST',
+				path: '/issues/5/comments',
+				body: { body: handedToOwner(HEAD, 'The PR fixer found no fix: x', ['aaa1111', HEAD]) }
+			}
+		]);
+	});
+});
 
 describe('plan', () => {
 	test('wait writes nothing', () => {
