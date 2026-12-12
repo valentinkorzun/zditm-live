@@ -30,7 +30,8 @@ npx vite build && npx vitest run --project build tests/build/static-build.spec.t
 
 - All unit and browser tests: `npm test`. Build tests: `npm run test:build`. Everything CI runs:
   `npm run verify`; trust its exit code.
-- The first browser run needs `npx playwright install chromium`.
+- The first browser run needs `npx playwright install chromium`. In an agent run Chromium is
+  already installed: do not look for it in `~/.cache`, which the sandbox refuses.
 - Build tests check the built app in `build/`, so build first; the `server` project never runs them.
   Some read its files; others serve it with `vite preview` and open it in Chromium (below).
 
@@ -75,6 +76,14 @@ Examples to copy from:
   line that does it? If not, no test protects it yet.
 - When you remove old behaviour, keep or move the assertions that still guard what stays (PR #57
   dropped the only check on the API URL with the old `304` test).
+- An assertion of absence (`not.toBeInTheDocument()`, `not.toHaveAttribute(...)`) proves nothing
+  while the component is still loading: nothing is there yet either way. First wait for a positive
+  sign that loading has ended (a loading text or placeholder is gone, a result is shown), then
+  assert what is absent. `toBeEnabled()` on a field that is enabled while loading is no such sign
+  (PR #70 was sent back for this).
+- To see a test fail, change the line that does the behaviour with the edit tool, run that one test
+  file, then put the line back with `git checkout -- <file>`. Do not copy files with `cp`, edit them
+  with `sed`, or write a script that mutates them: the sandbox refuses the first two.
 
 ## Translations
 
