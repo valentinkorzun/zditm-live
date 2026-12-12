@@ -27,6 +27,23 @@ const warsawClock = new Intl.DateTimeFormat('en-GB', {
 	timeZone: 'Europe/Warsaw'
 });
 
+// HH:MM:SS in Warsaw, in every UI language, for when a board was loaded.
+const warsawClockWithSeconds = new Intl.DateTimeFormat('en-GB', {
+	hour: '2-digit',
+	minute: '2-digit',
+	second: '2-digit',
+	hourCycle: 'h23',
+	timeZone: 'Europe/Warsaw'
+});
+
+/**
+ * The clock time of `at` in Warsaw, HH:MM:SS: what the stop page says for when it loaded its
+ * departures. Reads no clock and makes no request.
+ */
+export function clockTime(at: Date): string {
+	return warsawClockWithSeconds.format(at);
+}
+
 /**
  * What the board shows for the time of one departure at `now`: a canceled departure, "now", the
  * minutes left ("5 min") or the clock time in Warsaw ("00:04") an hour or more away. The time is

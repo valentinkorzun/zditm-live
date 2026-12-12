@@ -4,6 +4,17 @@ import type { Departure, DepartureBoard } from './types';
 /** How many departure boards the app asks for at once, whatever the number of the stop's posts. */
 export const BOARD_REQUESTS_AT_ONCE = 4;
 
+/**
+ * How often the stop page loads the boards of a stop's posts again while it is visible.
+ *
+ * The API allows 100 requests a minute per IP. One load asks for the board of each post of the
+ * stop, so a stop with 10 posts, the most in the fixtures (Brama Portowa), makes 10 requests a
+ * load: 20 a minute at one load every 30 seconds, a fifth of the limit. The rest stays for the
+ * browser's HTTP cache, which can send a conditional request for a board (`./client`), and for
+ * the other pages of the app: a stop would need 50 posts to reach the limit by itself.
+ */
+export const REFRESH_MS = 30_000;
+
 /** One row of a stop's board: a departure, and the number of the post it leaves from. */
 export type StopDeparture = { post: string; departure: Departure };
 

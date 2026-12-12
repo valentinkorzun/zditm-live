@@ -13,6 +13,7 @@
 	"stop_departures_failed": "The departures could not be loaded.",
 	"stop_departures_partial": "The departures of some posts could not be loaded.",
 	"stop_departures_none": "No departures.",
+	"stop_departures_updated": "Updated",
 	"stop_unknown": "There is no stop with this name.",
 	"back_home": "Back to the home page",
 	"departure_now": "now",

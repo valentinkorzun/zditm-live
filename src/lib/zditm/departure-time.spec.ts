@@ -2,7 +2,7 @@ import board10813 from '../../../tests/fixtures/zditm/departure-board-10813.json
 import { m } from '#lib/paraglide/messages.js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { get } from './client';
-import { departureTime } from './departure-time';
+import { clockTime, departureTime } from './departure-time';
 import type { Departure, DepartureBoard } from './types';
 
 const fetchMock = vi.fn<typeof fetch>();
@@ -47,6 +47,20 @@ function departureWith(
 const TRACKED_522 = 0; // real time: scheduled 22:54, estimated 22:55:44 UTC on 11 December
 const TIMETABLE_531 = 1; // no real time: scheduled and estimated 23:04 UTC on 11 December
 const AFTER_MIDNIGHT_532 = 5; // real time: 00:04 UTC on 12 December
+
+describe('clockTime', () => {
+	it.each([
+		// An hour ahead of UTC in December; midnight is "00", not "24".
+		['2026-12-11T22:50:30Z', '23:50:30'],
+		['2026-12-11T23:00:00Z', '00:00:00']
+	])('shows the clock time in Warsaw, with the seconds: %s', (now, text) => {
+		expect(clockTime(at(now))).toBe(text);
+	});
+
+	it('shows a time in summer by Warsaw summer time, two hours ahead of UTC', () => {
+		expect(clockTime(at('2026-07-11T22:50:30Z'))).toBe('00:50:30');
+	});
+});
 
 describe('departureTime', () => {
 	it('shows a departure with real time by its estimated time, and says the time is estimated', () => {

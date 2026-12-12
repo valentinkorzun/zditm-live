@@ -13,6 +13,7 @@
 	"stop_departures_failed": "Nie udało się wczytać odjazdów.",
 	"stop_departures_partial": "Nie udało się wczytać odjazdów z części słupków.",
 	"stop_departures_none": "Brak odjazdów.",
+	"stop_departures_updated": "Zaktualizowano o",
 	"stop_unknown": "Nie ma przystanku o tej nazwie.",
 	"back_home": "Wróć do strony głównej",
 	"departure_now": "teraz",
