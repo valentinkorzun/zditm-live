@@ -8,6 +8,13 @@
 	"stop_search_loading": "Wczytywanie przystanków…",
 	"stop_search_failed": "Nie udało się wczytać przystanków.",
 	"stop_search_results_label": "Pasujące przystanki",
+	"stop_departures_label": "Odjazdy",
+	"stop_departures_loading": "Wczytywanie odjazdów…",
+	"stop_departures_failed": "Nie udało się wczytać odjazdów.",
+	"stop_departures_partial": "Nie udało się wczytać odjazdów z części słupków.",
+	"stop_departures_none": "Brak odjazdów.",
+	"stop_unknown": "Nie ma przystanku o tej nazwie.",
+	"back_home": "Wróć do strony głównej",
 	"departure_now": "teraz",
 	"departure_canceled": "odwołany",
 	"departure_minutes_unit": "min"

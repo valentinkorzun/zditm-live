@@ -8,6 +8,13 @@
 	"stop_search_loading": "Завантаження зупинок…",
 	"stop_search_failed": "Не вдалося завантажити зупинки.",
 	"stop_search_results_label": "Відповідні зупинки",
+	"stop_departures_label": "Відправлення",
+	"stop_departures_loading": "Завантаження відправлень…",
+	"stop_departures_failed": "Не вдалося завантажити відправлення.",
+	"stop_departures_partial": "Не вдалося завантажити відправлення з частини зупинкових пунктів.",
+	"stop_departures_none": "Відправлень немає.",
+	"stop_unknown": "Зупинки з такою назвою немає.",
+	"back_home": "Повернутися на головну сторінку",
 	"departure_now": "зараз",
 	"departure_canceled": "скасовано",
 	"departure_minutes_unit": "хв"

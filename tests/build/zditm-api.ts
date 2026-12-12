@@ -4,8 +4,15 @@ import type { BrowserContext } from 'playwright';
 
 const API = 'https://www.zditm.szczecin.pl/api/v2';
 
-/** The recorded answers of the API that a test can give, by endpoint: `tests/fixtures/zditm/`. */
-const FIXTURES = ['/stops'];
+/**
+ * The recorded answers of the API that a test can give: an endpoint, the path after `/api/v2`,
+ * and the name of its file in `tests/fixtures/zditm/`.
+ */
+const FIXTURES: Record<string, string> = {
+	'/stops': 'stops',
+	'/departure-boards/10812': 'departure-board-10812',
+	'/departure-boards/10813': 'departure-board-10813'
+};
 
 /**
  * Stands in for the ZDiTM API for every page of `context`. The built app asks the API from the
@@ -17,10 +24,10 @@ export async function answerZditmApiFromFixtures(context: BrowserContext): Promi
 	await context.route(`${API}/**`, async (route) => {
 		// The path after `/api/v2`, such as `/stops`.
 		const endpoint = new URL(route.request().url()).pathname.slice('/api/v2'.length);
-		if (!FIXTURES.includes(endpoint)) return route.abort('failed');
+		if (!(endpoint in FIXTURES)) return route.abort('failed');
 
 		const body = readFileSync(
-			resolve(import.meta.dirname, `../fixtures/zditm${endpoint}.json`),
+			resolve(import.meta.dirname, `../fixtures/zditm/${FIXTURES[endpoint]}.json`),
 			'utf8'
 		);
 		return route.fulfill({

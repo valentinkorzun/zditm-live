@@ -8,6 +8,13 @@
 	"stop_search_loading": "Loading stops…",
 	"stop_search_failed": "The stops could not be loaded.",
 	"stop_search_results_label": "Matching stops",
+	"stop_departures_label": "Departures",
+	"stop_departures_loading": "Loading departures…",
+	"stop_departures_failed": "The departures could not be loaded.",
+	"stop_departures_partial": "The departures of some posts could not be loaded.",
+	"stop_departures_none": "No departures.",
+	"stop_unknown": "There is no stop with this name.",
+	"back_home": "Back to the home page",
 	"departure_now": "now",
 	"departure_canceled": "canceled",
 	"departure_minutes_unit": "min"
