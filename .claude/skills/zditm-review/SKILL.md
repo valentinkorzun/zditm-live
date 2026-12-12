@@ -6,7 +6,7 @@ description: What to check when reviewing an agent pull request of zditm-live (a
 # Reviewing a zditm-live PR
 
 A guide, not a rule book: the prompt you were given decides what you submit. Read with `cat`,
-`grep`, `find`; the PR's files are in `/tmp/gh-aw/agent/review/` (start with `files.txt`).
+`ls`, `grep`, `head`, `wc`; the PR's files are in `/tmp/gh-aw/agent/review/` (start with `files.txt`).
 
 ## Where things live
 
