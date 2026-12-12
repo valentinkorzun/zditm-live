@@ -49,4 +49,20 @@ it proved came from the coach, refuses this file in every other agent PR, and ne
 PR: the owner does.
 
 <!-- learned:start -->
+
+- The sandbox refuses a Bash command that holds `$?`, `${PIPESTATUS[0]}`, `set -o pipefail`, a
+  shell variable, a loop, `sed -i`, `cp`, `rm`, `cd` or a path outside the repository
+  (`~/.cache`), and each refusal costs a turn: change files with the edit tools, and delete a
+  scratch file with `git clean -f -- <file>`.
+  [run 48910886613; run 48913431500; run 48915499722; run 48920442948; run 48923357095]
+- A Bash command that outlives its time limit moves to the background and goes on running. Do not
+  start it again: end the turn and wait for its notification, which names the exit code, or read
+  its output file. While a browser test file is red, run one test with `-t '<name>'`: every
+  failing `expect.element` waits for its timeout. [run 48917805995; run 48923357095]
+- Link to a page of the app with `resolve()` from `$app/paths` and add the query in the attribute,
+  as in `href="{resolve('/')}?name={encodeURIComponent(name)}"`. The lint rule
+  `svelte/no-navigation-without-resolve` accepts this form and refuses a `+` or a template string
+  around `resolve()`. Do not add `eslint-disable` for it, and do not read `node_modules` to find
+  it out. [PR #70; PR #71; PR #74]
+
 <!-- learned:end -->

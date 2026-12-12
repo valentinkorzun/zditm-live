@@ -2,8 +2,14 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, test } from 'vitest';
 import { LEARNED_END, LEARNED_START, learnedBlockProblem, MAX_RULES } from './learned.ts';
 
-/** AGENTS.md as it is on main: the learned block is there and empty. */
-const AGENTS = readFileSync(new URL('../../AGENTS.md', import.meta.url), 'utf8');
+/**
+ * AGENTS.md as it is on main, with its learned block emptied: the cases below put their own rules
+ * in the block, so they must not depend on the rules the coach has already landed there.
+ */
+const AGENTS = readFileSync(new URL('../../AGENTS.md', import.meta.url), 'utf8').replace(
+	new RegExp(`${LEARNED_START}[\\s\\S]*${LEARNED_END}`),
+	`${LEARNED_START}\n${LEARNED_END}`
+);
 
 /** AGENTS.md with these lines as the learned block. */
 function withBlock(...lines: string[]): string {
