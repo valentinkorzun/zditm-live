@@ -44,7 +44,7 @@ export function prStep(raw: Raw, now: Date): PrStep {
 	}
 	const action = decide(gathered.facts);
 	const { issue, earlierAttempts, lastReviewSkipped, fixHeads, lastFixSkipped } = gathered;
-	const { reviewTries, ownerNotified, coach, fixAttempts } = gathered.facts;
+	const { reviewTries, ownerNotified, fixAttempts } = gathered.facts;
 	const calls = plan(action, {
 		pr: number,
 		head,
@@ -53,7 +53,6 @@ export function prStep(raw: Raw, now: Date): PrStep {
 		reviewTries,
 		ownerNotified,
 		previousSkipped: lastReviewSkipped,
-		coach,
 		fixAttempts,
 		previousFixSkipped: lastFixSkipped,
 		fixHeads

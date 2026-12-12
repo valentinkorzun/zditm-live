@@ -1,11 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import {
-	fixRequested,
-	handedToOwner,
-	isCoachWaits,
-	isFixRequested,
-	isReviewDispatched
-} from './markers.ts';
+import { fixRequested, handedToOwner, isFixRequested, isReviewDispatched } from './markers.ts';
 import { plan, type PlanContext } from './plan.ts';
 
 const ctx: PlanContext = {
@@ -16,7 +10,6 @@ const ctx: PlanContext = {
 	reviewTries: 0,
 	ownerNotified: false,
 	previousSkipped: false,
-	coach: false,
 	fixAttempts: 0,
 	previousFixSkipped: false,
 	fixHeads: []
@@ -191,44 +184,5 @@ describe('plan', () => {
 			]);
 			expect(calls[1].body.body).toContain('It conflicts with main.');
 		}
-	});
-});
-
-describe('plan: a coach PR (agent-coach design 5)', () => {
-	const coachCtx: PlanContext = { ...ctx, issue: null, coach: true };
-	const reason = 'It changes AGENTS.md outside the learned block.';
-
-	test('close closes the PR with the reason on it and starts nobody', () => {
-		// even if the coach PR named an issue, closing it starts no agent
-		for (const issue of [null, 12]) {
-			const calls = plan({ kind: 'close', reason }, { ...coachCtx, issue });
-			expect(calls).toEqual([
-				{ token: 'actions', method: 'PATCH', path: '/pulls/5', body: { state: 'closed' } },
-				{
-					token: 'actions',
-					method: 'POST',
-					path: '/issues/5/comments',
-					body: { body: `Agent PR gate closed this coach PR: ${reason}` }
-				}
-			]);
-		}
-	});
-
-	test('waiting for the owner: one note per head, which the reader finds again', () => {
-		const action = {
-			kind: 'wait',
-			reason:
-				'It passed the origin, path, learned-block and Verify checks; only the owner merges a coach PR.',
-			needsOwner: true
-		} as const;
-		const calls = plan(action, coachCtx);
-		expect(calls.map((c) => [c.token, c.method, c.path])).toEqual([
-			['actions', 'POST', '/issues/5/comments']
-		]);
-		const text = String(calls[0].body.body);
-		expect(text).toBe(`Agent PR gate: coach PR bbb2222 waits for the owner. ${action.reason}`);
-		expect(isCoachWaits(text, 'bbb2222')).toBe(true);
-		expect(isCoachWaits(text, 'aaa1111')).toBe(false);
-		expect(plan(action, { ...coachCtx, ownerNotified: true })).toEqual([]);
 	});
 });

@@ -4,7 +4,7 @@ import {
 	NEEDS_OWNER_LABEL,
 	type FixerAnswer
 } from './markers.ts';
-import { COACH_PATHS, forbiddenFiles } from './paths.ts';
+import { forbiddenFiles } from './paths.ts';
 import type { Verdict } from './verdict.ts';
 
 /** Agent PRs are opened by the agents' GitHub App (design decision 2). */
@@ -40,16 +40,6 @@ export type PrFacts = {
 	 * zai-quota-gate, decision 5). '' when there is quota or no reading.
 	 */
 	quotaHold: string;
-	/**
-	 * The gate proved this PR came from the agent-coach: its gh-aw footer and the Actions run it
-	 * names (change agent-coach, design 3).
-	 */
-	coach: boolean;
-	/**
-	 * Why a coach PR's AGENTS.md edit breaks the learned-block bounds (change agent-coach, design
-	 * 4); '' when it keeps them, leaves AGENTS.md alone, or the PR is not the coach's.
-	 */
-	learnedProblem: string;
 	/**
 	 * Why the PR's `project.inlang/settings.json` must not be merged (change close-h1-h2, H2): a
 	 * `modules` key or a URL; '' when the PR leaves the file alone or the file is clean.
@@ -110,8 +100,6 @@ export type Action =
 	| { kind: 'merge' }
 	| { kind: 'send-back'; reason: string }
 	| { kind: 'give-up'; reason: string }
-	/** Close a coach PR with the reason; it has no issue, so no agent is started. */
-	| { kind: 'close'; reason: string }
 	/** Keep the PR open and start the PR fixer on its head (change pr-fixer). */
 	| { kind: 'request-fix'; reason: string }
 	/** Keep the PR open, label it agent-needs-owner and stop working on it (change pr-fixer, 4). */
@@ -165,32 +153,8 @@ function fix(f: PrFacts, reason: string): Action {
 }
 
 /**
- * A PR the gate proved the coach's (change agent-coach, design 5). It links no issue and gets no
- * reviewer: the coach paths, the learned-block bounds and Verify are checked, a failure closes it,
- * and a pass waits for the owner. The gate never merges, updates or reviews it.
- */
-function decideCoach(f: PrFacts): Action {
-	const forbidden = forbiddenFiles(f.files, COACH_PATHS);
-	if (forbidden.length > 0) {
-		return {
-			kind: 'close',
-			reason: `It changes files the coach may not change: ${forbidden.join(', ')}`
-		};
-	}
-	if (f.learnedProblem) return { kind: 'close', reason: f.learnedProblem };
-	if (f.verify === 'failure') return { kind: 'close', reason: `Verify failed: ${f.verifyUrl}` };
-	if (f.verify !== 'success') return { kind: 'wait', reason: `Verify is ${f.verify}.` };
-	return {
-		kind: 'wait',
-		reason:
-			'It passed the origin, path, learned-block and Verify checks; only the owner merges a coach PR.',
-		needsOwner: true
-	};
-}
-
-/**
  * One action for one agent PR (spec agent-pipeline: "Gate merges only fully checked…",
- * "Failed agent pull requests go back…", "Agents give up…"; change agent-coach for coach PRs).
+ * "Failed agent pull requests go back…", "Agents give up…").
  */
 export function decide(f: PrFacts): Action {
 	// The owner took the PR (change pr-fixer, design 4): no merge, update, review, fix or close.
@@ -201,7 +165,6 @@ export function decide(f: PrFacts): Action {
 	// check what it cannot see, so the owner has it (change gate-alarm-and-checks, M6 and L5).
 	if (f.threatProblem) return { kind: 'hand-to-owner', reason: f.threatProblem };
 	if (f.filesProblem) return { kind: 'hand-to-owner', reason: f.filesProblem };
-	if (f.coach) return decideCoach(f);
 	// No checked linked issue: close the PR and start no agent (plan dispatches nobody without one).
 	if (f.issueProblem) return { kind: 'send-back', reason: f.issueProblem };
 	// A fix in the same branch would itself change the forbidden file: close and redo, as before.

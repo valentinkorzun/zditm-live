@@ -18,8 +18,6 @@ function facts(overrides: Partial<PrFacts>): PrFacts {
 		reviewTries: 0,
 		ownerNotified: false,
 		quotaHold: '',
-		coach: false,
-		learnedProblem: '',
 		inlangProblem: '',
 		ownerHold: false,
 		fixAttempts: 0,
@@ -300,74 +298,19 @@ describe('decide: the gate holds the reviewer during a quota hole (zai-quota-gat
 	});
 });
 
-describe('decide: a proven coach PR is checked and left to the owner (agent-coach design 5)', () => {
-	/** A coach PR: no linked issue, no reviewer verdict, a test and a learned rule. */
-	const coach = (overrides: Partial<PrFacts> = {}) =>
-		facts({
-			coach: true,
-			files: ['tests/config/x.spec.ts', 'AGENTS.md'],
-			issueProblem:
-				'It closes no issue; an agent PR must close exactly one open issue labelled agent.',
-			verdict: 'none',
-			...overrides
-		});
-
-	test('no linked issue does not refuse it', () => {
-		expect(['send-back', 'close', 'give-up']).not.toContain(decide(coach()).kind);
-	});
-
-	test('a forbidden file closes it with the reason', () => {
-		const files = ['AGENTS.md', 'src/x.ts', '.claude/skills/x/SKILL.md'];
-		expect(decide(coach({ files }))).toEqual({
-			kind: 'close',
-			reason: 'It changes files the coach may not change: src/x.ts, .claude/skills/x/SKILL.md'
-		});
-	});
-
-	test('a learned-block problem closes it with the reason', () => {
-		const learnedProblem = 'It changes AGENTS.md outside the learned block.';
-		expect(decide(coach({ learnedProblem }))).toEqual({ kind: 'close', reason: learnedProblem });
-	});
-
-	test('a failed Verify closes it', () => {
-		expect(decide(coach({ verify: 'failure' }))).toEqual({
-			kind: 'close',
-			reason: 'Verify failed: https://github.com/o/r/actions/runs/1'
-		});
-	});
-
-	test.each(['pending', 'missing'] as const)('Verify %s: wait', (verify) => {
-		expect(decide(coach({ verify }))).toEqual({ kind: 'wait', reason: `Verify is ${verify}.` });
-	});
-
-	test('all checks hold: wait for the owner, never merge and never a reviewer', () => {
-		expect(decide(coach())).toEqual({
-			kind: 'wait',
-			reason:
-				'It passed the origin, path, learned-block and Verify checks; only the owner merges a coach PR.',
-			needsOwner: true
-		});
-	});
-
-	test('nothing a coach PR can carry makes the gate merge, update or dispatch a review', () => {
-		const variants: Partial<PrFacts>[] = [
-			{ verdict: 'approve' },
-			{ verdict: 'approve', issueProblem: '' },
-			{ behindMain: true },
-			{ conflicts: true },
-			{ reviewTries: 2 },
-			{ files: ['tests/a.spec.ts'] }
-		];
-		for (const v of variants) {
-			expect(['merge', 'dispatch-review', 'update-branch']).not.toContain(decide(coach(v)).kind);
-		}
-	});
-
-	test("a PR not proven the coach's that changes AGENTS.md gets the forbidden-files path", () => {
+describe('decide: no agent PR changes AGENTS.md, the coach has no PR path (coach-report-only)', () => {
+	test('a PR that changes AGENTS.md gets the forbidden-files path', () => {
 		expect(decide(facts({ files: ['src/a.ts', 'AGENTS.md'] }))).toEqual({
 			kind: 'send-back',
 			reason: 'It changes files agents may not change: AGENTS.md'
 		});
+	});
+
+	test('a PR that links no issue, as a coach PR did, is closed with the reason', () => {
+		const issueProblem =
+			'It closes no issue; an agent PR must close exactly one open issue labelled agent.';
+		const f = facts({ files: ['tests/config/x.spec.ts', 'AGENTS.md'], issueProblem });
+		expect(decide(f)).toEqual({ kind: 'send-back', reason: issueProblem });
 	});
 });
 

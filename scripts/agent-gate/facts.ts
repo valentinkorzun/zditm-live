@@ -1,12 +1,9 @@
-import { COACH_WORKFLOW, isCoachRun, workflowOfBody, type RawActionsRun } from './coach.ts';
 import { AGENT_AUTHOR, isAgentPr, type PrFacts, type WakeTimes } from './decide.ts';
-import { learnedBlockProblem } from './learned.ts';
 import { INLANG_SETTINGS, inlangSettingsProblem } from './inlang.ts';
 import {
 	fixerAnswer,
 	fixRequestHead,
 	GATE_LOGIN,
-	isCoachWaits,
 	isFixRequested,
 	isNeedsOwner,
 	isReviewDispatched,
@@ -120,16 +117,6 @@ export type Raw = {
 	 * notices; run.ts classifies only the runs `gateReviewerRuns` picks (zai-quota-gate 5).
 	 */
 	quotaSkips: { runId: number; notices: Notice[] }[];
-	/**
-	 * The Actions run the PR's gh-aw footer names, read by run.ts only when that footer says
-	 * agent-coach (change agent-coach, design 3b); `run` is null when GitHub has no such run.
-	 */
-	coachRun?: { repo: string; run: RawActionsRun };
-	/**
-	 * AGENTS.md at the PR's merge base and at its head (contents API; null when the file is not
-	 * there), read by run.ts only for a coach PR that changes it (change agent-coach, design 4).
-	 */
-	agentsMd?: { base: string | null; head: string | null };
 	/**
 	 * `project.inlang/settings.json` at the PR's head (null when the head has no such file), read by
 	 * run.ts only when the PR changes or renames that file (change close-h1-h2, H2).
@@ -384,18 +371,6 @@ function reviewAskedAt(comments: readonly RawComment[], head: string): number | 
 	return times.length === 0 ? null : Math.max(...times);
 }
 
-/**
- * Whether the PR came from the agent-coach (change agent-coach, design 3): its gh-aw footer names
- * agent-coach, and the run read for that footer is the footer's own run of the coach's lock file
- * in this repository. Anything missing means no.
- */
-function isCoachPr(raw: Raw): boolean {
-	const footer = workflowOfBody(raw.pr.body);
-	if (footer?.workflow !== COACH_WORKFLOW || raw.coachRun === undefined) return false;
-	const { run, repo } = raw.coachRun;
-	return run?.id === footer.runId && isCoachRun(run, repo);
-}
-
 type FixFacts = Pick<
 	PrFacts,
 	'fixAttempts' | 'fixPending' | 'fixAnswer' | 'fixerRefused' | 'fixerRetryAt' | 'fixerQuotaHold'
@@ -476,24 +451,6 @@ function fixFactsOf(raw: Raw, now: Date): FixFacts {
 		fixHeads,
 		lastFixSkipped
 	};
-}
-
-/** The file a coach PR may change only inside its learned block. */
-export const AGENTS_MD = 'AGENTS.md';
-
-/**
- * Why a coach PR's AGENTS.md edit is out of bounds (change agent-coach, design 4), or ''. Only a
- * proven coach PR that changes AGENTS.md is checked here; for any other PR the file is forbidden.
- * A file that was not read, or is missing on either side, is a reason, never a pass.
- */
-function learnedProblemOf(raw: Raw, coach: boolean, files: readonly string[]): string {
-	if (!coach || !files.includes(AGENTS_MD)) return '';
-	if (raw.agentsMd === undefined) return 'AGENTS.md could not be read at the base and the head.';
-	const { base, head } = raw.agentsMd;
-	if (base === null || head === null) {
-		return `AGENTS.md is missing on the ${base === null ? 'base' : 'head'}.`;
-	}
-	return learnedBlockProblem(base, head);
 }
 
 /**
@@ -586,7 +543,6 @@ export function gatherFacts(raw: Raw, now: Date = new Date()): Gathered {
 	const files = raw.files.flatMap((f) =>
 		f.previous_filename ? [f.filename, f.previous_filename] : [f.filename]
 	);
-	const coach = isCoachPr(raw);
 	const { fixHeads, lastFixSkipped, wake, ...fixFacts } = fixFactsOf(raw, now);
 	const wakeTimes: WakeTimes = { ...wake };
 	if (refusal.at) wakeTimes.reviewerRetry = refusal.at;
@@ -616,10 +572,8 @@ export function gatherFacts(raw: Raw, now: Date = new Date()): Gathered {
 			closedAttempts: earlierAttempts.length,
 			issueProblem: problem,
 			reviewTries: tries,
-			ownerNotified: gateNotes.some((b) => isNeedsOwner(b, head) || isCoachWaits(b, head)),
+			ownerNotified: gateNotes.some((b) => isNeedsOwner(b, head)),
 			quotaHold: hold,
-			coach,
-			learnedProblem: learnedProblemOf(raw, coach, files),
 			inlangProblem: inlangProblemOf(raw, files),
 			threatProblem: threatProblemOf(pr),
 			filesProblem: filesProblemOf(raw),
