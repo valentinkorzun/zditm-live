@@ -6,5 +6,9 @@
 	"language_code": "PL",
 	"departure_now": "teraz",
 	"departure_canceled": "odwołany",
-	"departure_minutes_unit": "min"
+	"departure_minutes_unit": "min",
+	"stop_search_label": "Znajdź przystanek",
+	"stop_search_loading": "Wczytywanie przystanków…",
+	"stop_search_failed": "Nie udało się wczytać przystanków.",
+	"stop_search_results_label": "Pasujące przystanki"
 }

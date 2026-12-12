@@ -6,5 +6,9 @@
 	"language_code": "UK",
 	"departure_now": "зараз",
 	"departure_canceled": "скасовано",
-	"departure_minutes_unit": "хв"
+	"departure_minutes_unit": "хв",
+	"stop_search_label": "Знайти зупинку",
+	"stop_search_loading": "Завантаження зупинок…",
+	"stop_search_failed": "Не вдалося завантажити зупинки.",
+	"stop_search_results_label": "Відповідні зупинки"
 }

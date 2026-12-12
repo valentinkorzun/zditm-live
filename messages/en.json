@@ -6,5 +6,9 @@
 	"language_code": "EN",
 	"departure_now": "now",
 	"departure_canceled": "canceled",
-	"departure_minutes_unit": "min"
+	"departure_minutes_unit": "min",
+	"stop_search_label": "Find a stop",
+	"stop_search_loading": "Loading stops…",
+	"stop_search_failed": "The stops could not be loaded.",
+	"stop_search_results_label": "Matching stops"
 }

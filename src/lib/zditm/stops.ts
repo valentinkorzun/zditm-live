@@ -1,3 +1,4 @@
+import { get } from './client';
 import type { StopPost } from './types';
 
 /** A stop as a user means it: every post that shares one name, as one place on the map. */
@@ -43,4 +44,13 @@ export function groupStops(posts: StopPost[]): Stop[] {
 
 function mean(values: number[]): number {
 	return values.reduce((sum, value) => sum + value, 0) / values.length;
+}
+
+/**
+ * The stops of `GET /stops`, grouped by `groupStops`, as one promise. It rejects with the
+ * client's error when the API gives no answer. Call it in the browser only: the pages are
+ * prerendered, and a search loads the stops once and then reads what was typed.
+ */
+export function loadStops(): Promise<Stop[]> {
+	return get<StopPost[]>('/stops').then(groupStops);
 }
