@@ -9,6 +9,7 @@ const API = 'https://www.zditm.szczecin.pl/api/v2';
  * and the name of its file in `tests/fixtures/zditm/`.
  */
 const FIXTURES: Record<string, string> = {
+	'/lines': 'lines',
 	'/stops': 'stops',
 	'/departure-boards/10812': 'departure-board-10812',
 	'/departure-boards/10813': 'departure-board-10813'

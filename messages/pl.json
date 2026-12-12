@@ -20,5 +20,12 @@
 	"stop_favourite_label": "Ulubiony przystanek",
 	"departure_now": "teraz",
 	"departure_canceled": "odwołany",
-	"departure_minutes_unit": "min"
+	"departure_minutes_unit": "min",
+	"lines_title": "Linie",
+	"lines_link": "Wszystkie linie",
+	"lines_loading": "Wczytywanie linii…",
+	"lines_failed": "Nie udało się wczytać linii.",
+	"lines_trams": "Tramwaje",
+	"lines_day_buses": "Autobusy dzienne",
+	"lines_night_buses": "Autobusy nocne"
 }
