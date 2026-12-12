@@ -88,6 +88,17 @@
       the gate reads. Script tests first, seen failing on the old script
 - [x] 8.3 `npm run verify` exits 0; the lock files match `gh aw compile`
 
+## 9. The reset's date and likely window (TDD, 2026-12-12, design 8)
+
+- [x] 9.1 `quota.ts`: `resetTime` gives `Sat 2026-12-12 15:52` in UTC; `skipNotice` and `goOnLine`
+      take the run's now and name `likely the 5-hour limit` (reset up to 5 hours away) or `likely
+      the weekly limit` (more), none for a reset that passed. Tests first
+- [x] 9.2 `retry.ts`: a dated notice is that instant, stale only when it passed before the run
+      ended; the `resets at HH:MM UTC` form is read as before. Tests first
+- [x] 9.3 The quota step in all five workflows prints the same texts; the script tests give the
+      reference the same moment, and were seen failing on a broken window text and date format
+- [x] 9.4 `npm run verify` exits 0; the lock files match `gh aw compile`
+
 ## 5. Verify
 
 - [x] 5.1 `npm run verify` exits 0; the lock files match `gh aw compile`

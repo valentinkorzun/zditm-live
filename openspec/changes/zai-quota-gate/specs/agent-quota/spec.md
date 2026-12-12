@@ -7,7 +7,9 @@ SHALL skip the run when the used share of its fullest limit is at or above that 
 issue-worker 80, PR reviewer 90, CI doctor 70, agent-coach 60. The quota limits are the answer's
 entries of type `CREDIT_LIMIT` or `TOKENS_LIMIT` (z.ai renamed the type by 2026-12-12; the answer
 holds a 5-hour and a weekly limit without saying which is which). A skipped run SHALL say so in a
-notice with the used share, the number of limits read, the limit and the UTC reset time. When the
+notice with the used share, the number of limits read, the limit, the UTC reset date and time
+(`resets Sat 2026-12-12 15:52 UTC`), and, when the reset is ahead, which limit it likely is: up to
+5 hours away the 5-hour limit, more the weekly one; a run that goes on SHALL log the same. When the
 quota cannot be read, or the answer holds no limit of a known type, the run SHALL go on and SHALL
 show a warning that names the limit types the answer held (types only). The z.ai key SHALL reach
 the check only through an environment variable.
@@ -21,6 +23,12 @@ the check only through an environment variable.
 
 - **WHEN** the answer holds two `CREDIT_LIMIT` entries, 0% and 59% used, and no `TOKENS_LIMIT`
 - **THEN** the check reads 59% from the fuller one, and the issue-worker (limit 80) runs
+
+#### Scenario: The fullest limit resets days away
+
+- **WHEN** at 03:08 UTC on Saturday 2026-12-12 the fullest limit is 71% used and resets on Sunday
+  2026-12-13 at 14:35 UTC
+- **THEN** the worker's log says `likely the weekly limit, resets Sun 2026-12-13 14:35 UTC`
 
 #### Scenario: The reviewer still runs where the worker would not
 
@@ -53,12 +61,13 @@ step's notice and the agent job's log.
 ### Requirement: The gate knows when a stopped run's quota resets
 
 For an agent run that the quota stopped, the gate SHALL take the reset time from the run itself: the
-quota step's notice (`resets at HH:MM UTC`, the first such time at or after the run ended, and only
-when that is within 5 hours of the end), or the z.ai 429 text in the agent log (`Your limit will
+quota step's notice (`resets Sat 2026-12-12 15:52 UTC`, that instant, stale when it had already
+passed when the run ended; or the older `resets at HH:MM UTC`, the first such time at or after the
+run ended, and only when that is within 5 hours of the end), or the z.ai 429 text in the agent log (`Your limit will
 reset at YYYY-MM-DD HH:MM:SS`, which is z.ai time, UTC+8). When neither gives a time, the gate SHALL
 use 5 hours after the run ended. The gate SHALL act on the run again 25 minutes after that time. A
-notice whose time is more than 5 hours after the run ended is stale; then, without a 429 time, the
-gate SHALL act again 30 minutes after the run ended.
+stale notice gives no time; then, without a 429 time, the gate SHALL act again 30 minutes after the
+run ended.
 
 #### Scenario: The 429 of run 48799868941
 
@@ -69,6 +78,11 @@ gate SHALL act again 30 minutes after the run ended.
 
 - **WHEN** a run that ended at 23:50 UTC says `resets at 02:10 UTC`
 - **THEN** the gate's reset time is 02:10 UTC on the next day, and it acts again after 02:35 UTC
+
+#### Scenario: A dated notice of the weekly limit
+
+- **WHEN** a run that ended at 03:10 UTC on 2026-12-12 says `resets Thu 2026-12-17 09:33 UTC`
+- **THEN** the gate's reset time is that instant, and it acts again after 09:58 UTC on 2026-12-17
 
 #### Scenario: A stale notice
 
