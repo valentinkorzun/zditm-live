@@ -27,6 +27,11 @@ jobs:
     # A GitHub-hosted job ends after 6 h; the sleep is capped at 5 h 50 min.
     timeout-minutes: 358
     steps:
+      # The scripts below use node for time arithmetic; the project's version (.nvmrc), not the
+      # runner image's default. No checkout, so the version is written here.
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
       - name: Sleep until the time
         env:
           AT: ${{ inputs.at }}
