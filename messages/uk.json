@@ -3,5 +3,8 @@
 	"app_tagline": "Відправлення і розташування транспорту у реальному часі: автобуси й трамваї Щецина",
 	"data_source_label": "Дані:",
 	"language_label": "Мова",
-	"language_code": "UK"
+	"language_code": "UK",
+	"departure_now": "зараз",
+	"departure_canceled": "скасовано",
+	"departure_minutes_unit": "хв"
 }
