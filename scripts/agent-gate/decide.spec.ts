@@ -20,6 +20,13 @@ function facts(overrides: Partial<PrFacts>): PrFacts {
 		quotaHold: '',
 		coach: false,
 		learnedProblem: '',
+		ownerHold: false,
+		fixAttempts: 0,
+		fixPending: false,
+		fixAnswer: null,
+		fixerRefused: false,
+		fixerRetryAt: '',
+		fixerQuotaHold: '',
 		...overrides
 	};
 }
@@ -90,33 +97,109 @@ describe('decide: gate merges only fully checked agent pull requests', () => {
 	});
 });
 
-describe('decide: failed agent pull requests go back to the issue-worker', () => {
-	test('reviewer asks for changes: send back with its reason', () => {
+describe('decide: fixable agent pull requests are fixed in their own branch (change pr-fixer)', () => {
+	test('reviewer asks for changes: keep the PR, ask the fixer with its reason', () => {
 		expect(decide(facts({ verdict: 'changes', verdictReason: 'Missing test.' }))).toEqual({
-			kind: 'send-back',
+			kind: 'request-fix',
 			reason: 'The PR reviewer asked for changes: Missing test.'
 		});
 	});
 
-	test('Verify fails: send back with a link to the run', () => {
+	test('Verify fails: ask the fixer with a link to the run', () => {
 		expect(decide(facts({ verify: 'failure' }))).toEqual({
-			kind: 'send-back',
+			kind: 'request-fix',
 			reason: 'Verify failed: https://github.com/o/r/actions/runs/1'
 		});
 	});
 
-	test('forbidden paths: send back with the list, even when everything else holds', () => {
+	test('conflict with main: ask the fixer to merge main', () => {
+		expect(decide(facts({ conflicts: true }))).toEqual({
+			kind: 'request-fix',
+			reason: 'It conflicts with main.'
+		});
+	});
+
+	test('one attempt spent: the second one is asked for', () => {
+		expect(decide(facts({ verify: 'failure', fixAttempts: 1 })).kind).toBe('request-fix');
+	});
+
+	test("the issue's earlier closed PRs do not spend fix attempts", () => {
+		expect(decide(facts({ verify: 'failure', closedAttempts: 1 })).kind).toBe('request-fix');
+	});
+
+	test('a request for this head is still worked on: wait, no second fixer', () => {
+		expect(decide(facts({ verdict: 'changes', fixAttempts: 1, fixPending: true }))).toEqual({
+			kind: 'wait',
+			reason: 'The PR fixer is working on this head.'
+		});
+	});
+
+	test('the fixer is refused: wait, naming the time of the next try', () => {
+		const f = facts({ verify: 'failure', fixerRefused: true, fixerRetryAt: '12:50' });
+		expect(decide(f)).toEqual({
+			kind: 'wait',
+			reason: 'The PR fixer failed twice in a row within minutes; next try at 12:50 UTC.'
+		});
+	});
+
+	test('a quota hole holds the fixer, so it spends no attempt', () => {
+		const fixerQuotaHold =
+			'The z.ai quota skipped the PR fixer for x (run 21); the gate asks again after 15:10 UTC.';
+		expect(decide(facts({ verify: 'failure', fixerQuotaHold }))).toEqual({
+			kind: 'wait',
+			reason: fixerQuotaHold
+		});
+	});
+
+	test('forbidden paths still close and redo: a fix would touch the forbidden file', () => {
 		expect(decide(facts({ files: ['src/a.ts', 'package.json', 'AGENTS.md'] }))).toEqual({
 			kind: 'send-back',
 			reason: 'It changes files agents may not change: package.json, AGENTS.md'
 		});
 	});
+});
 
-	test('conflict with main: send back', () => {
-		expect(decide(facts({ conflicts: true }))).toEqual({
-			kind: 'send-back',
-			reason: 'It conflicts with main.'
+describe('decide: fix attempts are bounded, then the owner has the PR (change pr-fixer)', () => {
+	test('the defect is still there after two attempts: hand it to the owner, no third', () => {
+		const f = facts({ verdict: 'changes', verdictReason: 'Still no test.', fixAttempts: 2 });
+		expect(decide(f)).toEqual({
+			kind: 'hand-to-owner',
+			reason:
+				'The PR reviewer asked for changes: Still no test. It is still there after 2 fix attempts.'
 		});
+	});
+
+	test("the fixer's no fix for this head: hand it to the owner with the fixer's reason", () => {
+		const fixAnswer = { outcome: 'no-fix' as const, head: 'x', cause: 'it changes the purpose' };
+		expect(decide(facts({ verdict: 'changes', fixAttempts: 1, fixAnswer }))).toEqual({
+			kind: 'hand-to-owner',
+			reason: 'The PR fixer found no fix: it changes the purpose'
+		});
+	});
+
+	test('a pushed fix that did not move the head counts as spent, not as no fix', () => {
+		const fixAnswer = { outcome: 'fixed' as const, head: 'x', cause: 'c' };
+		expect(decide(facts({ verify: 'failure', fixAttempts: 1, fixAnswer })).kind).toBe(
+			'request-fix'
+		);
+	});
+
+	test('a labelled PR is left alone: no merge, update, review, fix or close', () => {
+		const variants: Partial<PrFacts>[] = [
+			{},
+			{ verdict: 'none' },
+			{ behindMain: true },
+			{ verify: 'failure' },
+			{ verdict: 'reject' },
+			{ files: ['package.json'] },
+			{ issueProblem: 'It closes no issue.' }
+		];
+		for (const v of variants) {
+			expect(decide(facts({ ...v, ownerHold: true }))).toEqual({
+				kind: 'wait',
+				reason: 'The owner has this PR (label agent-needs-owner).'
+			});
+		}
 	});
 });
 
@@ -129,14 +212,14 @@ describe('decide: agents give up instead of looping', () => {
 	});
 
 	test('the second PR of an issue to be closed: give up instead of sending back', () => {
-		expect(decide(facts({ verify: 'failure', closedAttempts: 1 }))).toEqual({
+		expect(decide(facts({ files: ['package.json'], closedAttempts: 1 }))).toEqual({
 			kind: 'give-up',
-			reason: 'Verify failed: https://github.com/o/r/actions/runs/1'
+			reason: 'It changes files agents may not change: package.json'
 		});
 	});
 
 	test('the first PR of an issue to be closed: send back', () => {
-		expect(decide(facts({ verify: 'failure', closedAttempts: 0 })).kind).toBe('send-back');
+		expect(decide(facts({ files: ['package.json'], closedAttempts: 0 })).kind).toBe('send-back');
 	});
 });
 
@@ -185,8 +268,10 @@ describe('decide: the gate holds the reviewer during a quota hole (zai-quota-gat
 		expect(decide(facts({ verdict: 'approve', quotaHold }))).toEqual({ kind: 'merge' });
 	});
 
-	test('a failed Verify still goes back to the worker', () => {
-		expect(decide(facts({ verify: 'failure', verdict: 'none', quotaHold })).kind).toBe('send-back');
+	test("the reviewer's hold does not hold the fixer: a failed Verify still goes to it", () => {
+		expect(decide(facts({ verify: 'failure', verdict: 'none', quotaHold })).kind).toBe(
+			'request-fix'
+		);
 	});
 });
 
