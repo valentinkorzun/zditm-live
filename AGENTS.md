@@ -31,7 +31,10 @@ PWA for Szczecin buses and trams on the ZDiTM open API. Read before working:
 - `.github/workflows/*.lock.yml` are generated from the `.md` beside them by `gh aw compile` (gh-aw v1.4.8);
   never edit them by hand. CI fails when they don't match.
 - Skills live in `.claude/skills/` (testing: `zditm-testing`); only the owner changes them, and the
-  gate refuses an agent PR that touches `.claude/`.
+  gate refuses an agent PR that touches `.claude/`. A general skill (web: `modern-web-guidance`)
+  is a copy with its `SOURCE.md`; `tests/config/skills.spec.ts` checks every skill's origin.
+- Project rules win: AGENTS.md and the `zditm-*` skills come before a general skill such as
+  `modern-web-guidance`; when they disagree, follow the project and say so in the PR.
 
 ## Learned rules
 
