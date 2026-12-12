@@ -27,7 +27,7 @@ on:
       continue-on-error: true
       env:
         ZAI_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
-        LIMIT: '90'
+        LIMIT: '97'
       run: |
         set -u
         r=$(curl -sS -m 20 -H "Authorization: $ZAI_KEY" https://api.z.ai/api/monitor/usage/quota/limit) || { echo "::warning title=z.ai quota::z.ai quota not read; the run goes on"; exit 0; }

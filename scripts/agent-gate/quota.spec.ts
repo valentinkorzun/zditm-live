@@ -122,12 +122,14 @@ describe('the quota step’s texts', () => {
 });
 
 test('each z.ai workflow has its limit (design decision 2)', () => {
+	// TEMPORARY (owner, 2026-12-12): worker/fixer 80→95 and reviewer 90→97 to run MVP tasks before
+	// the weekly z.ai reset on 2026-12-17; put back 80/90/80 after the reset.
 	expect(QUOTA_LIMITS).toEqual({
-		'issue-worker': 80,
-		'pr-reviewer': 90,
+		'issue-worker': 95,
+		'pr-reviewer': 97,
 		'ci-doctor': 70,
 		'agent-coach': 60,
 		// change pr-fixer, design 10: the worker's limit, as it does the worker's job on one PR
-		'pr-fixer': 80
+		'pr-fixer': 95
 	});
 });

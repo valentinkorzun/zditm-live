@@ -14,12 +14,12 @@ export const QUOTA_LIMIT_TYPES = ['CREDIT_LIMIT', 'TOKENS_LIMIT'] as const;
 
 /** Used share at which each z.ai workflow stops starting runs (design decision 2). */
 export const QUOTA_LIMITS = {
-	'issue-worker': 80,
-	'pr-reviewer': 90,
+	'issue-worker': 95,
+	'pr-reviewer': 97,
 	'ci-doctor': 70,
 	'agent-coach': 60,
 	// change pr-fixer, design 10: the worker's limit, as it does the worker's job on one PR
-	'pr-fixer': 80
+	'pr-fixer': 95
 } as const;
 
 export type QuotaWorkflow = keyof typeof QUOTA_LIMITS;
