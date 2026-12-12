@@ -156,6 +156,11 @@ tools:
   edit:
   github:
     toolsets: [default, actions]
+    # Change harden-agent-workflows (L4): this repository only. Without allowed-repos gh-aw's
+    # automatic lockdown lets the agent read any public repository; with it the compiler needs an
+    # explicit floor, here the public-repo default.
+    allowed-repos: [valentinkorzun/zditm-live]
+    min-integrity: approved
 safe-outputs:
   github-app:
     client-id: ${{ vars.AGENTS_APP_CLIENT_ID }}
