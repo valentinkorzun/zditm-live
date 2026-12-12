@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
+	import { resolve } from '$app/paths';
 	import { m } from '#lib/paraglide/messages.js';
 	import { get } from '../../lib/zditm/client';
 	import { departureTime } from '../../lib/zditm/departure-time';
@@ -67,12 +68,10 @@
 	<p role="status">{m.stop_departures_loading()}</p>
 {:else if status === 'unknown'}
 	<p role="alert">{m.stop_unknown()}</p>
-	<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- as the links to this page on the home page: the app has no base path, so the plain path is the right link -->
-	<a href="/">{m.back_home()}</a>
+	<a href={resolve('/')}>{m.back_home()}</a>
 {:else if status === 'failed'}
 	<p role="alert">{m.stop_departures_failed()}</p>
-	<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- the same link back home as above -->
-	<a href="/">{m.back_home()}</a>
+	<a href={resolve('/')}>{m.back_home()}</a>
 {:else}
 	<h1>{name}</h1>
 	{#if rows.length === 0}
