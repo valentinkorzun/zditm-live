@@ -128,15 +128,15 @@ describe('loadStopDepartures', () => {
 		const askedSoFar = (count: number) =>
 			vi.waitFor(() => expect(postsAskedFor()).toHaveLength(count));
 
-		answerOpen();
+		// The first round takes the first four posts.
 		await askedSoFar(BOARD_REQUESTS_AT_ONCE);
+		answerOpen();
 
 		// Each round of answers frees a request, which goes to the next post.
-		answerOpen();
 		await askedSoFar(BOARD_REQUESTS_AT_ONCE * 2);
+		answerOpen();
 
 		// Ten posts and four requests: the last round finds two posts left.
-		answerOpen();
 		await askedSoFar(numbers.length);
 		answerOpen();
 
