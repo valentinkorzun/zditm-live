@@ -5,17 +5,13 @@ import stops from '../../../tests/fixtures/zditm/stops.json';
 import trajectoryLine1 from '../../../tests/fixtures/zditm/trajectory-line-1.json';
 import vehicles from '../../../tests/fixtures/zditm/vehicles.json';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { DepartureBoard } from './types';
+import { get } from './client';
 
 const API = 'https://www.zditm.szczecin.pl/api/v2';
 
 const fetchMock = vi.fn<typeof fetch>();
-let get: (typeof import('./client'))['get'];
 
-beforeEach(async () => {
-	// A fresh client for each test, so nothing one test remembers reaches the next.
-	vi.resetModules();
-	({ get } = await import('./client'));
+beforeEach(() => {
 	fetchMock.mockReset();
 	vi.stubGlobal('fetch', fetchMock);
 });
@@ -24,8 +20,19 @@ afterEach(() => {
 	vi.unstubAllGlobals();
 });
 
-/** The headers of every request so far, in order. */
-const requestHeaders = () => fetchMock.mock.calls.map(([, init]) => init?.headers);
+/**
+ * What the client asked `fetch` for so far, in order: the method, the URL and the headers of the
+ * request the browser builds from each call. A header set on a `Request` passed as the input and
+ * one passed in `init` both end up on it.
+ */
+const requests = () =>
+	fetchMock.mock.calls.map(([input, init]) => {
+		const request = new Request(input, init);
+		return { method: request.method, url: request.url, headers: [...request.headers] };
+	});
+
+/** What `get(path)` must ask `fetch` for: the API and the path, as a plain GET. */
+const plainGet = (path: string) => ({ method: 'GET', url: API + path, headers: [] });
 
 describe('ZDiTM client', () => {
 	it.each([
@@ -46,79 +53,36 @@ describe('ZDiTM client', () => {
 		await expect(get('/trajectories/1')).resolves.toEqual(trajectoryLine1);
 	});
 
-	it('resolves the same data for a 304 as for the 200 before it, from one remembered body', async () => {
+	it.each([
+		['/stops', stops],
+		['/lines', lines],
+		['/vehicles', vehicles],
+		['/departure-boards/10812', board10812],
+		['/trajectories/1', trajectoryLine1]
+	])('GET %s asks fetch for API + path, as a GET with no request header', async (path, answer) => {
+		fetchMock.mockResolvedValueOnce(new Response(JSON.stringify(answer)));
+
+		await get(path);
+
+		expect(requests()).toEqual([plainGet(path)]);
+	});
+
+	it('asks fetch again with no request header for a path whose answer came with an ETag', async () => {
+		// A header such as If-None-Match is not CORS-safelisted: the browser sends a preflight
+		// before the GET, the API lets no browser reuse a preflight, and every GET would count
+		// twice against the rate limit. The browser's HTTP cache sends the conditional request.
 		const path = '/departure-boards/10812';
-		fetchMock
-			.mockResolvedValueOnce(
-				new Response(JSON.stringify(board10812), { headers: { ETag: '"board-10812"' } })
-			)
-			.mockResolvedValueOnce(new Response(null, { status: 304 }));
+		const answer = () =>
+			new Response(JSON.stringify(board10812), { headers: { ETag: '"board-10812"' } });
+		fetchMock.mockResolvedValueOnce(answer()).mockResolvedValueOnce(answer());
 
-		const first = await get<DepartureBoard>(path);
-		const second = await get<DepartureBoard>(path);
+		await get(path);
+		await get(path);
 
-		expect(second).toBe(first);
-		expect(first).toEqual(board10812.data);
-		expect(fetchMock.mock.calls).toEqual([
-			[API + path, undefined],
-			[API + path, { headers: { 'If-None-Match': '"board-10812"' } }]
-		]);
+		expect(requests()).toEqual([plainGet(path), plainGet(path)]);
 	});
 
-	it('remembers the ETag of each path on its own', async () => {
-		fetchMock
-			.mockResolvedValueOnce(new Response(JSON.stringify(stops), { headers: { ETag: '"stops"' } }))
-			.mockResolvedValueOnce(new Response(JSON.stringify(lines), { headers: { ETag: '"lines"' } }))
-			.mockResolvedValueOnce(new Response(null, { status: 304 }))
-			.mockResolvedValueOnce(new Response(null, { status: 304 }));
-
-		await get('/stops');
-		await get('/lines');
-		await expect(get('/stops')).resolves.toEqual(stops.data);
-		await expect(get('/lines')).resolves.toEqual(lines.data);
-
-		expect(requestHeaders()).toEqual([
-			undefined,
-			undefined,
-			{ 'If-None-Match': '"stops"' },
-			{ 'If-None-Match': '"lines"' }
-		]);
-	});
-
-	it('remembers the newest answer of a path in place of an older one', async () => {
-		fetchMock
-			.mockResolvedValueOnce(
-				new Response(JSON.stringify(stops), { headers: { ETag: '"stops-1"' } })
-			)
-			.mockResolvedValueOnce(
-				new Response(JSON.stringify(stops), { headers: { ETag: '"stops-2"' } })
-			)
-			.mockResolvedValueOnce(new Response(null, { status: 304 }));
-
-		const older = await get('/stops');
-		const newer = await get('/stops');
-		await expect(get('/stops')).resolves.toBe(newer);
-
-		expect(newer).not.toBe(older);
-		expect(requestHeaders()).toEqual([
-			undefined,
-			{ 'If-None-Match': '"stops-1"' },
-			{ 'If-None-Match': '"stops-2"' }
-		]);
-	});
-
-	it('sends no If-None-Match while a path has answered without an ETag', async () => {
-		fetchMock
-			.mockResolvedValueOnce(new Response(JSON.stringify(lines)))
-			.mockResolvedValueOnce(new Response(JSON.stringify(lines)));
-
-		await get('/lines');
-		await get('/lines');
-
-		expect(requestHeaders()).toEqual([undefined, undefined]);
-	});
-
-	it.each([404, 429, 500])(
+	it.each([304, 404, 429, 500])(
 		'rejects with an error that names the path and the status for a %s',
 		async (status) => {
 			fetchMock.mockResolvedValueOnce(new Response(null, { status }));
