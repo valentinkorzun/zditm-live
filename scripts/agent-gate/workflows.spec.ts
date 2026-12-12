@@ -452,6 +452,35 @@ describe('z.ai models and thinking effort (owner, 2026-12-12)', () => {
 	);
 });
 
+/**
+ * The agents that write code wait for `npm run verify` and red browser tests (coach run
+ * 2026-12-12): at gh-aw's 60 s Bash limit those moved to the background and were started again,
+ * up to 7 times in one run, and the agents added `; echo $?` or `pipefail` to read the exit code,
+ * which the sandbox refuses [runs 48910886613, 48917805995, 48923357095].
+ */
+describe('the code-writing agents wait for verify and read its result (coach, 2026-12-12)', () => {
+	test.each(MEDIUM_EFFORT)(
+		'%s gives its agent 300 s per Bash command, set by tools.timeout',
+		(file) => {
+			const lock = readFileSync(new URL(file.replace(/\.md$/, '.lock.yml'), DIR), 'utf8');
+			const agent = lock.slice(lock.indexOf('\n  agent:\n'), lock.indexOf('\n  detection:\n'));
+			expect(agent).toMatch(/^ {10}BASH_DEFAULT_TIMEOUT_MS: 300000$/m);
+			expect(agent).toMatch(/^ {10}BASH_MAX_TIMEOUT_MS: 300000$/m);
+		}
+	);
+
+	test.each(MEDIUM_EFFORT)(
+		'%s says to run verify as its own command: the tool result names a non-zero exit code',
+		(file) => {
+			const prompt = readFileSync(new URL(file, DIR), 'utf8').split(/^---$/m)[2] ?? '';
+			const text = prompt.replace(/\s+/g, ' ');
+			expect(text).toContain('`npm run verify` as its own command');
+			expect(text).toContain('the tool result names a non-zero exit code');
+			expect(text).not.toMatch(/read its exit code/);
+		}
+	);
+});
+
 describe('the reviewer gets the diff before its agent starts (agent-runtime design 18)', () => {
 	const HEAD19 = '86c8b498f1634eb20c9aab37d3e32d54a4bfcb03';
 	const fixtures = new URL('fixtures/review-input/', import.meta.url);

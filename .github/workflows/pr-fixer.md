@@ -117,6 +117,9 @@ steps:
   - name: Install Chromium for the component tests
     run: npx playwright install chromium
 tools:
+  # 300 s per Bash command: verify and a red browser test file outlive the 60 s default, and a
+  # command moved to the background was started again up to 7 times (coach run 2026-12-12).
+  timeout: 300
   bash:
     [
       'npm:*',
@@ -239,8 +242,9 @@ without the change, not a weaker one.
 When the PR conflicts with `main`: `origin/main` is already fetched; run `git merge origin/main`,
 resolve each conflict so both sides' intent stays, and commit the merge.
 
-Run the checks the zditm-testing guide names, and at the end `npm run verify`; read its exit code.
-Push only when it is 0.
+Run the checks the zditm-testing guide names, and at the end `npm run verify` as its own command,
+with nothing before or after it: the tool result names a non-zero exit code (`Exit code 1`), and no
+such line means 0. Push only when it is 0.
 
 ## End in exactly one way
 
