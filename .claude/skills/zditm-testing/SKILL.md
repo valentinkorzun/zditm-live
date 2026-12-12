@@ -65,6 +65,17 @@ Examples to copy from:
   waits until the app has started before a click. Hold the scripts rather than delay them: a
   delay can run out on a slow runner.
 
+## A test must be able to fail
+
+- Time-dependent code takes "now" as an argument, and its test passes a fixed one built from the
+  fixture's own times (the `departure_time` values in `tests/fixtures/zditm/`), never `new Date()`
+  or `Date.now()`. A test that depends on when it runs proves nothing: the fixtures are from the
+  past, so "now" is always after them (PR #63 was sent back for this).
+- Before you finish, ask for each behaviour the issue asks for: would a test fail if I deleted the
+  line that does it? If not, no test protects it yet.
+- When you remove old behaviour, keep or move the assertions that still guard what stays (PR #57
+  dropped the only check on the API URL with the old `304` test).
+
 ## Translations
 
 - `src/lib/paraglide/` is generated from `messages/*.json` by `npm run i18n:compile` (any Vite or
