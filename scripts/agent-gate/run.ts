@@ -10,6 +10,7 @@
 import { execFileSync } from 'node:child_process';
 import { COACH_WORKFLOW, workflowOfBody, type RawActionsRun } from './coach.ts';
 import { isAgentPr } from './decide.ts';
+import { INLANG_SETTINGS } from './inlang.ts';
 import {
 	AGENTS_MD,
 	gateFixerRuns,
@@ -376,6 +377,10 @@ async function prPass(agentPrs: readonly OpenPr[]): Promise<number> {
 				]);
 				raw.agentsMd = { base, head: now };
 			}
+			// The inlang settings at the head, checked in code whenever the PR changes or renames
+			// them: a test under tests/ could be deleted by the same PR (change close-h1-h2, H2).
+			if (touched.includes(INLANG_SETTINGS))
+				raw.inlangSettings = await fileAt(INLANG_SETTINGS, head);
 			const step = prStep(raw, new Date());
 			console.log(step.line);
 			for (const call of step.calls) {

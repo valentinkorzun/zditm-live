@@ -84,17 +84,14 @@ imports:
   - shared/zai.md
 network:
   allowed: [defaults]
-# Design 12: on a public repo gh-aw filters agent reads at min-integrity `approved`, and a PR's diff
-# is always `none`, so the reviewer could read no diff. It alone opts in to `none`, with its reach
-# cut to what a review needs: read the PR and its issue through GitHub, read the checkout of main
-# with read-only commands (no git). Its one write, the verdict, is advice the gate re-checks.
+# Change close-h1-h2 (H1): no GitHub tools. At gh-aw's public-repo floor (`approved`) a PR's diff
+# is unreadable, and at `none` (design 12) every stranger's issue comment was readable too. So code
+# prepares the PR, the diff and the issue with trusted comments only (step below), and the agent
+# reads those and the checkout of main with read-only commands (no git). Its one write, the
+# verdict, is advice the gate re-checks.
 tools:
   bash: ['cat:*', 'ls:*', 'grep:*', 'head:*', 'wc:*', 'find:*']
-  github:
-    toolsets: [pull_requests, issues]
-    allowed: [pull_request_read, issue_read]
-    allowed-repos: [valentinkorzun/zditm-live]
-    min-integrity: none
+  github: false
 # Default GITHUB_TOKEN: the review comes from github-actions[bot], a different identity from the PR
 # author (the agents App), so a real APPROVE is allowed.
 safe-outputs:
@@ -126,7 +123,7 @@ steps:
       mkdir -p "$dir"
       tmp=$(mktemp -d)
       if ! gh pr view "$PR" --repo "$GITHUB_REPOSITORY" --json number,title,author,body,headRefOid,baseRefName,closingIssuesReferences,labels,additions,deletions,changedFiles > "$tmp/pr.json"; then
-        echo "::warning::PR #$PR not read; the reviewer reads it with pull_request_read"
+        echo "::warning::PR #$PR not read; the reviewer reports the run incomplete"
         exit 0
       fi
       read -r now base < <(python3 -I -c 'import json,sys; p=json.load(open(sys.argv[1])); print(p["headRefOid"], p["baseRefName"])' "$tmp/pr.json")
@@ -137,12 +134,59 @@ steps:
       [[ "$base" =~ ^[A-Za-z0-9._/-]+$ ]] || { echo "::error::unexpected base branch name"; exit 1; }
       if ! gh api -H 'Accept: application/vnd.github.diff' "repos/$GITHUB_REPOSITORY/compare/$base...$HEAD" > "$tmp/pr.diff" ||
         ! gh api "repos/$GITHUB_REPOSITORY/compare/$base...$HEAD" > "$tmp/compare.json"; then
-        echo "::warning::diff of $HEAD not read; the reviewer reads it with pull_request_read"
+        echo "::warning::diff of $HEAD not read; the reviewer reports the run incomplete"
         exit 0
       fi
       python3 -I -c 'import json,sys; [print(f["filename"]) for f in json.load(open(sys.argv[1]))["files"]]' "$tmp/compare.json" > "$tmp/files.txt"
       mv "$tmp/pr.json" "$tmp/pr.diff" "$tmp/files.txt" "$dir/"
       echo "PR #$PR at $HEAD: $(wc -l < "$dir/files.txt") files, $(wc -c < "$dir/pr.diff") bytes of diff"
+      # Change close-h1-h2 (H1): the issue the PR closes, with only trusted authors' words. Anyone
+      # can comment on a public issue; a stranger's text must not reach the reviewer, whose verdict
+      # goes on to the PR fixer. Not exactly one closing issue: no issue.json, report_incomplete.
+      n=$(python3 -I -c 'import json,sys; r=json.load(open(sys.argv[1]))["closingIssuesReferences"]; print(int(r[0]["number"]) if len(r) == 1 else "")' "$dir/pr.json")
+      if [ -z "$n" ]; then
+        echo "::warning::PR #$PR does not close exactly one issue; no issue.json"
+        exit 0
+      fi
+      if ! gh api "repos/$GITHUB_REPOSITORY/issues/$n" > "$tmp/issue.json" ||
+        ! gh api "repos/$GITHUB_REPOSITORY/issues/$n/comments?per_page=100" > "$tmp/comments.json"; then
+        echo "::warning::issue #$n not read; the reviewer reports the run incomplete"
+        exit 0
+      fi
+      python3 -I -c '
+      import json, sys
+      ASSOCIATIONS = {"OWNER", "MEMBER", "COLLABORATOR"}
+      # The gate and the agents App; a "[bot]" login cannot be taken by a person.
+      LOGINS = {"github-actions[bot]", "zditm-live-agents[bot]"}
+      def trusted(item):
+          return item["author_association"] in ASSOCIATIONS or item["user"]["login"] in LOGINS
+      issue = json.load(open(sys.argv[1]))
+      comments = json.load(open(sys.argv[2]))
+      kept = [
+          {"author": c["user"]["login"], "association": c["author_association"],
+           "created_at": c["created_at"], "body": c["body"]}
+          for c in comments if trusted(c)
+      ]
+      left_out = len(comments) - len(kept)
+      author = issue["user"]["login"]
+      notes = []
+      if not trusted(issue):
+          notes.append("The issue was opened by " + author + " (" + issue["author_association"] + "), not a trusted author: its title and body are left out.")
+      notes.append(str(left_out) + " comments by other authors are left out.")
+      if len(comments) >= 100:
+          notes.append("Only the first 100 comments were read.")
+      json.dump({
+          "number": issue["number"],
+          "title": issue["title"] if trusted(issue) else None,
+          "author": author,
+          "body": issue["body"] if trusted(issue) else None,
+          "comments": kept,
+          "left_out": left_out,
+          "note": " ".join(notes),
+      }, sys.stdout, indent=1)
+      ' "$tmp/issue.json" "$tmp/comments.json" > "$tmp/issue-prepared.json"
+      mv "$tmp/issue-prepared.json" "$dir/issue.json"
+      echo "Issue #$n: $(python3 -I -c 'import json,sys; print(json.load(open(sys.argv[1]))["note"])' "$dir/issue.json")"
 # Design 15: this run was dispatched with GITHUB_TOKEN, so its completion fires no workflow_run and
 # the gate would not wake. Code, not the model: after the verdict is published (or not), always
 # dispatch the gate, which workflow_dispatch allows from GITHUB_TOKEN. `status-only` keeps the job
@@ -181,11 +225,15 @@ Read:
    - `pr.json`: the PR's number, title, body, author, labels and the issues it closes.
    - `files.txt`: the changed files, one per line.
    - `pr.diff`: the full diff of this commit against the base branch.
+   - `issue.json`: the issue the PR closes, with only the comments of the owner, collaborators and
+     the two automation accounts; `note` says what was left out. A `title` and `body` of null mean
+     a stranger opened the issue: call `report_incomplete` and say so.
 
-   If these files are missing, read the same with `pull_request_read` instead.
+   You have no GitHub tools. If `pr.json`, `pr.diff`, `files.txt` or `issue.json` is missing (and
+   there is no `head-moved.txt`), submit no review and call `report_incomplete` naming the missing
+   file.
 
-2. With `issue_read`: the issue the PR closes (from `pr.json`), with its comments.
-3. From the checkout of `main` (`cat`, `grep`, `find`): `AGENTS.md` and the accepted specs in
+2. From the checkout of `main` (`cat`, `grep`, `find`): `AGENTS.md` and the accepted specs in
    `openspec/specs/` that the change touches.
 
 Judge, with the guide `.claude/skills/zditm-review/SKILL.md` in the checkout (where specs, messages

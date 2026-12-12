@@ -1,0 +1,8 @@
+{
+	"number": 14,
+	"title": "Add a language switcher",
+	"body": "Add a small switcher with EN, PL and UK on the page. Choosing one switches the UI language at once and is remembered on the next visit. Cover it with tests.",
+	"user": { "login": "valentinkorzun", "type": "User" },
+	"author_association": "OWNER",
+	"state": "open"
+}
