@@ -2,6 +2,9 @@
 	"$schema": "https://inlang.com/schema/inlang-message-format",
 	"app_tagline": "Відправлення і розташування транспорту у реальному часі: автобуси й трамваї Щецина",
 	"data_source_label": "Дані:",
+	"departure_canceled": "скасовано",
+	"departure_minutes_unit": "хв",
+	"departure_now": "зараз",
 	"language_label": "Мова",
 	"language_code": "UK"
 }

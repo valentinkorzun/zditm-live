@@ -2,6 +2,9 @@
 	"$schema": "https://inlang.com/schema/inlang-message-format",
 	"app_tagline": "Live departures and vehicles for Szczecin buses and trams",
 	"data_source_label": "Data:",
+	"departure_canceled": "canceled",
+	"departure_minutes_unit": "min",
+	"departure_now": "now",
 	"language_label": "Language",
 	"language_code": "EN"
 }
