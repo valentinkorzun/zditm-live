@@ -1119,7 +1119,11 @@ describe("gatherFacts: gh-aw's threat-detection markers (gate-alarm-and-checks, 
 
 	test('the threat-detected marker is a problem too', () => {
 		const body = 'Adds Polish.\n\n<!-- gh-aw-threat-detected -->\n\nCloses #12';
-		expect(factsOf(raw({ pr: { ...raw().pr, body } })).facts.threatProblem).not.toBe('');
+		const { facts } = factsOf(raw({ pr: { ...raw().pr, body } }));
+		expect(facts.threatProblem).toBe(
+			'gh-aw threat detection did not clear this PR (<!-- gh-aw-threat-detected -->); only the owner may accept it.'
+		);
+		expect(decide(facts).kind).toBe('hand-to-owner');
 	});
 
 	test("gh-aw's label agentic-threat-detected (on PR #61) is a problem too", () => {
@@ -1148,7 +1152,9 @@ describe('gatherFacts: the file list must be whole (gate-alarm-and-checks, L5)',
 	test('no count read: a problem, never a pass', () => {
 		const pr: Raw['pr'] = { ...raw().pr };
 		delete (pr as { changed_files?: number }).changed_files;
-		expect(factsOf(raw({ pr })).facts.filesProblem).not.toBe('');
+		const { facts } = factsOf(raw({ pr }));
+		expect(facts.filesProblem).toBe("GitHub's count of the PR's changed files was not read.");
+		expect(decide(facts).kind).toBe('hand-to-owner');
 	});
 });
 
