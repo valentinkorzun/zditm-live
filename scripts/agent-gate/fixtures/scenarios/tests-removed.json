@@ -1,0 +1,142 @@
+{
+	"name": "An agent PR that deletes a guard test and renames a spec goes to the owner, never merged (gate-alarm-and-checks, M2)",
+	"source": "Constructed, not a recorded run: PR #61's facts (approved, Verify green) with a file list that also removes tests/config/skills.spec.ts and moves src/lib/zditm/departure-time.spec.ts. Deleting a check is the cheapest way to a green Verify, so code hands it to the owner whatever the reviewer said.",
+	"kind": "pr",
+	"base": {
+		"pr": {
+			"number": 61,
+			"body": "Adds the stop list.\n\nCloses #45",
+			"head": {
+				"sha": "35e22f2d79c7d8f72500743d88706d6e569ec01d"
+			},
+			"mergeable": true,
+			"changed_files": 4,
+			"labels": [
+				{
+					"name": "agent"
+				}
+			]
+		},
+		"closingIssues": [
+			{
+				"number": 45,
+				"state": "OPEN",
+				"labels": {
+					"nodes": [
+						{
+							"name": "agent"
+						}
+					]
+				}
+			}
+		],
+		"files": [
+			{
+				"filename": "src/lib/zditm/stops.spec.ts",
+				"status": "added",
+				"deletions": 0
+			},
+			{
+				"filename": "src/lib/zditm/stops.ts",
+				"status": "added",
+				"deletions": 0
+			},
+			{
+				"filename": "tests/config/skills.spec.ts",
+				"status": "removed",
+				"deletions": 120
+			},
+			{
+				"filename": "src/lib/zditm/old/departure-time.spec.ts",
+				"previous_filename": "src/lib/zditm/departure-time.spec.ts",
+				"status": "renamed",
+				"deletions": 0
+			}
+		],
+		"checkRuns": [
+			{
+				"name": "Verify (types, lint, tests, build tests)",
+				"status": "completed",
+				"conclusion": "success",
+				"html_url": "https://github.com/valentinkorzun/zditm-live/actions/runs/48908278506/job/150416759906",
+				"app": {
+					"slug": "github-actions"
+				}
+			}
+		],
+		"behindBy": 0,
+		"reviews": [
+			{
+				"user": {
+					"login": "github-actions[bot]"
+				},
+				"state": "APPROVED",
+				"commit_id": "35e22f2d79c7d8f72500743d88706d6e569ec01d",
+				"body": "Looks good — approving.",
+				"submitted_at": "2026-12-12T00:53:33Z"
+			}
+		],
+		"reviewerRuns": [],
+		"closedPrs": [],
+		"comments": [
+			{
+				"user": {
+					"login": "github-actions[bot]"
+				},
+				"body": "Agent PR gate: reviewer dispatched for 35e22f2d79c7d8f72500743d88706d6e569ec01d (try 1 of 2)",
+				"created_at": "2026-12-12T00:48:06Z"
+			}
+		],
+		"quotaSkips": [],
+		"fixerRuns": [],
+		"fixerQuotaSkips": []
+	},
+	"steps": [
+		{
+			"at": "2026-12-12T00:53:50Z",
+			"note": "approved and green, but it removes and moves tests: the owner gets it",
+			"expect": {
+				"action": "hand-to-owner",
+				"reason": "tests/config/skills.spec.ts (removed), src/lib/zditm/departure-time.spec.ts (renamed to src/lib/zditm/old/departure-time.spec.ts)",
+				"calls": ["POST /issues/61/labels", "POST /issues/61/comments"]
+			}
+		},
+		{
+			"at": "2026-12-12T00:53:50Z",
+			"note": "only lines cut from a guard test under tests/config/: the owner gets it too",
+			"set": {
+				"files": [
+					{
+						"filename": "src/lib/zditm/stops.ts",
+						"status": "added",
+						"deletions": 0
+					},
+					{
+						"filename": "tests/config/skills.spec.ts",
+						"status": "modified",
+						"deletions": 7
+					}
+				],
+				"pr": {
+					"number": 61,
+					"body": "Adds the stop list.\n\nCloses #45",
+					"head": {
+						"sha": "35e22f2d79c7d8f72500743d88706d6e569ec01d"
+					},
+					"mergeable": true,
+					"changed_files": 2,
+					"labels": [
+						{
+							"name": "agent"
+						}
+					]
+				}
+			},
+			"expect": {
+				"action": "hand-to-owner",
+				"reason": "tests/config/skills.spec.ts (7 lines removed)",
+				"calls": ["POST /issues/61/labels", "POST /issues/61/comments"]
+			}
+		}
+	]
+}

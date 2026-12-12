@@ -85,7 +85,13 @@ function marker(sha: string, at: string, n = 1, login = 'github-actions[bot]'): 
 
 function raw(overrides: Partial<Raw> = {}): Raw {
 	return {
-		pr: { number: 5, body: 'Adds Polish.\n\nCloses #12', head: { sha: HEAD }, mergeable: true },
+		pr: {
+			number: 5,
+			body: 'Adds Polish.\n\nCloses #12',
+			head: { sha: HEAD },
+			mergeable: true,
+			changed_files: 1
+		},
 		closingIssues: [closing(12)],
 		files: [{ filename: 'messages/pl.json' }],
 		checkRuns: [verifyRun()],
@@ -185,7 +191,11 @@ describe('gatherFacts', () => {
 				quotaHold: '',
 				coach: false,
 				learnedProblem: '',
-				inlangProblem: ''
+				inlangProblem: '',
+				threatProblem: '',
+				filesProblem: '',
+				testsProblem: '',
+				wakeTimes: {}
 			}
 		});
 	});
@@ -276,7 +286,11 @@ describe('gatherFacts: verdict', () => {
 describe('reviewerRefusal: gate stops restarting a refused reviewer', () => {
 	test('provider refuses the reviewer: the last two runs failed fast, the newer 20 minutes ago', () => {
 		const runs = [reviewerRun('2026-12-11T11:40:00Z', 3), reviewerRun('2026-12-11T11:30:00Z', 2)];
-		expect(reviewerRefusal(runs, NOW)).toEqual({ refused: true, retryAt: '12:40' });
+		expect(reviewerRefusal(runs, NOW)).toEqual({
+			refused: true,
+			retryAt: '12:40',
+			at: new Date('2026-12-11T12:40:00Z')
+		});
 	});
 
 	test('an hour has passed since the newer failure: not refused', () => {
@@ -324,7 +338,7 @@ describe('reviewerRefusal: gate stops restarting a refused reviewer', () => {
 
 	test('one fast failure only: not refused', () => {
 		expect(reviewerRefusal([reviewerRun('2026-12-11T11:40:00Z', 3)], NOW).refused).toBe(false);
-		expect(reviewerRefusal([], NOW)).toEqual({ refused: false, retryAt: '' });
+		expect(reviewerRefusal([], NOW)).toEqual({ refused: false, retryAt: '', at: null });
 	});
 
 	test('the newest run succeeded: not refused', () => {
@@ -500,7 +514,11 @@ describe('gatherFacts: a reviewer run the quota skipped is not a try (zai-quota-
 		expect(facts.quotaHold).toBe(
 			'The z.ai quota skipped the PR reviewer for bbb2222 (run 7); the gate dispatches again after 15:10 UTC.'
 		);
-		expect(decide(facts)).toEqual({ kind: 'wait', reason: facts.quotaHold });
+		expect(decide(facts)).toEqual({
+			kind: 'wait',
+			reason: facts.quotaHold,
+			until: new Date('2026-12-11T15:10:00Z')
+		});
 	});
 
 	test('after the reset and the margin: no try counted and no hold, so the gate dispatches try 1', () => {
@@ -993,5 +1011,197 @@ describe('gatherFacts: the PR fixer (change pr-fixer, design 3, 4 and 11)', () =
 			fixerRuns: [fast(31, '2026-12-11T11:50:00Z'), fast(32, '2026-12-11T11:40:00Z')]
 		});
 		expect(factsOf(r).facts).toMatchObject({ fixerRefused: true, fixerRetryAt: '12:50' });
+	});
+});
+
+describe('gatherFacts: when each known wait ends, for the alarm (gate-alarm-and-checks, 1)', () => {
+	const FULL = 'b429453e244d13f205584b4d13031bff58d86088';
+	const notice = {
+		title: 'z.ai quota',
+		message: '5-hour quota 93% used, this agent stops at 90%; resets at 14:45 UTC; run skipped'
+	};
+
+	test('a refused reviewer: the retry time', () => {
+		const runs = [reviewerRun('2026-12-11T11:40:00Z', 3), reviewerRun('2026-12-11T11:30:00Z', 2)];
+		const { facts } = factsOf(raw({ reviewerRuns: runs }));
+		expect(facts.wakeTimes.reviewerRetry).toEqual(new Date('2026-12-11T12:40:00Z'));
+		expect(reviewerRefusal(runs, NOW).at).toEqual(new Date('2026-12-11T12:40:00Z'));
+	});
+
+	test('a quota hold on the reviewer: the reset plus margin; none once it passed', () => {
+		const run = reviewerRun('2026-12-11T14:20:00Z', 1, {
+			id: 7,
+			conclusion: 'success',
+			display_title: reviewerRunName(5, HEAD),
+			triggering_actor: { login: 'github-actions[bot]' }
+		});
+		const r = raw({
+			comments: [marker(HEAD, '2026-12-11T14:18:00Z')],
+			reviews: [],
+			reviewerRuns: [run],
+			quotaSkips: [{ runId: 7, notices: [notice] }]
+		});
+		const held = factsOf(r, new Date('2026-12-11T15:05:00Z')).facts;
+		expect(held.wakeTimes.quota).toEqual(new Date('2026-12-11T15:10:00Z'));
+		expect(decide(held)).toEqual({
+			kind: 'wait',
+			reason: held.quotaHold,
+			until: new Date('2026-12-11T15:10:00Z')
+		});
+		expect(factsOf(r, new Date('2026-12-11T15:11:00Z')).facts.wakeTimes).toEqual({});
+	});
+
+	test('a pending fix: an hour after the request', () => {
+		const r = raw({
+			pr: { ...raw().pr, head: { sha: FULL } },
+			reviews: [],
+			comments: [
+				{
+					user: { login: 'github-actions[bot]' },
+					body: fixRequested(FULL, 1, 'x'),
+					created_at: '2026-12-11T11:30:00Z'
+				}
+			]
+		});
+		const { facts } = factsOf(r);
+		expect(facts.fixPending).toBe(true);
+		expect(facts.wakeTimes.fixPending).toEqual(new Date('2026-12-11T12:30:00Z'));
+	});
+
+	test('a refused fixer and a quota hold on the fixer: their times', () => {
+		const fixer = (id: number, end: string, overrides: Partial<RawRun> = {}) =>
+			reviewerRun(end, 2, {
+				id,
+				display_title: fixerRunName(5, FULL),
+				triggering_actor: { login: 'github-actions[bot]' },
+				...overrides
+			});
+		const pr = { ...raw().pr, head: { sha: FULL } };
+		const refused = raw({
+			pr,
+			reviews: [],
+			comments: [],
+			fixerRuns: [fixer(31, '2026-12-11T11:50:00Z'), fixer(32, '2026-12-11T11:40:00Z')]
+		});
+		expect(factsOf(refused).facts.wakeTimes.fixerRetry).toEqual(new Date('2026-12-11T12:50:00Z'));
+		const held = raw({
+			pr,
+			reviews: [],
+			comments: [
+				{
+					user: { login: 'github-actions[bot]' },
+					body: fixRequested(FULL, 1, 'x'),
+					created_at: '2026-12-11T14:18:00Z'
+				}
+			],
+			fixerRuns: [fixer(21, '2026-12-11T14:20:00Z', { conclusion: 'success' })],
+			fixerQuotaSkips: [{ runId: 21, notices: [notice] }]
+		});
+		const at = new Date('2026-12-11T15:05:00Z');
+		expect(factsOf(held, at).facts.wakeTimes.fixerQuota).toEqual(new Date('2026-12-11T15:10:00Z'));
+	});
+
+	test('nothing to wait for: no times', () => {
+		expect(factsOf(raw()).facts.wakeTimes).toEqual({});
+	});
+});
+
+describe("gatherFacts: gh-aw's threat-detection markers (gate-alarm-and-checks, M6)", () => {
+	const pr7 = JSON.parse(
+		readFileSync(new URL('./fixtures/footers/pr7-issue-worker.json', import.meta.url), 'utf8')
+	) as { body: string };
+
+	test("PR #7's real body, with the engine-error marker: a problem for the owner", () => {
+		const { facts } = factsOf(raw({ pr: { ...raw().pr, body: pr7.body } }));
+		expect(facts.threatProblem).toContain('threat detection');
+		expect(decide(facts).kind).toBe('hand-to-owner');
+	});
+
+	test('the threat-detected marker is a problem too', () => {
+		const body = 'Adds Polish.\n\n<!-- gh-aw-threat-detected -->\n\nCloses #12';
+		const { facts } = factsOf(raw({ pr: { ...raw().pr, body } }));
+		expect(facts.threatProblem).toBe(
+			'gh-aw threat detection did not clear this PR (<!-- gh-aw-threat-detected -->); only the owner may accept it.'
+		);
+		expect(decide(facts).kind).toBe('hand-to-owner');
+	});
+
+	test("gh-aw's label agentic-threat-detected (on PR #61) is a problem too", () => {
+		const pr = { ...raw().pr, labels: [{ name: 'agent' }, { name: 'agentic-threat-detected' }] };
+		expect(factsOf(raw({ pr })).facts.threatProblem).toContain('agentic-threat-detected');
+	});
+
+	test('a body without the markers: no problem', () => {
+		expect(factsOf(raw()).facts.threatProblem).toBe('');
+	});
+});
+
+describe('gatherFacts: the file list must be whole (gate-alarm-and-checks, L5)', () => {
+	test("GitHub's count and the list agree: no problem", () => {
+		expect(factsOf(raw()).facts.filesProblem).toBe('');
+	});
+
+	test('the PR has more files than the list (the API stops at 3000): a problem', () => {
+		const { facts } = factsOf(raw({ pr: { ...raw().pr, changed_files: 3100 } }));
+		expect(facts.filesProblem).toBe(
+			'GitHub lists 1 of the 3100 files this PR changes, so the gate cannot check them all.'
+		);
+		expect(decide(facts).kind).toBe('hand-to-owner');
+	});
+
+	test('no count read: a problem, never a pass', () => {
+		const pr: Raw['pr'] = { ...raw().pr };
+		delete (pr as { changed_files?: number }).changed_files;
+		const { facts } = factsOf(raw({ pr }));
+		expect(facts.filesProblem).toBe("GitHub's count of the PR's changed files was not read.");
+		expect(decide(facts).kind).toBe('hand-to-owner');
+	});
+});
+
+describe('gatherFacts: removed or renamed tests (gate-alarm-and-checks, M2)', () => {
+	const files = (list: Raw['files']) =>
+		raw({ files: list, pr: { ...raw().pr, changed_files: list.length } });
+
+	test('adding and changing tests is fine', () => {
+		const r = files([
+			{ filename: 'tests/e2e/a.spec.ts', status: 'added', deletions: 0 },
+			{ filename: 'src/lib/x.spec.ts', status: 'modified', deletions: 4 },
+			{ filename: 'tests/config/a.spec.ts', status: 'modified', deletions: 0 }
+		]);
+		expect(factsOf(r).facts.testsProblem).toBe('');
+	});
+
+	test('a removed test under tests/ or a removed *.spec.ts anywhere: a problem', () => {
+		const r = files([
+			{ filename: 'tests/e2e/a.spec.ts', status: 'removed', deletions: 30 },
+			{ filename: 'src/lib/x.spec.ts', status: 'removed', deletions: 12 },
+			{ filename: 'src/lib/x.ts', status: 'removed', deletions: 12 }
+		]);
+		expect(factsOf(r).facts.testsProblem).toBe(
+			'It removes or renames tests, which only the owner accepts: tests/e2e/a.spec.ts (removed), src/lib/x.spec.ts (removed).'
+		);
+	});
+
+	test('a renamed test: a problem (a moved test may leave the test run)', () => {
+		const r = files([
+			{
+				filename: 'src/lib/old/x.spec.ts',
+				previous_filename: 'src/lib/x.spec.ts',
+				status: 'renamed',
+				deletions: 0
+			}
+		]);
+		expect(factsOf(r).facts.testsProblem).toContain(
+			'src/lib/x.spec.ts (renamed to src/lib/old/x.spec.ts)'
+		);
+	});
+
+	test('lines removed from tests/config/: a problem', () => {
+		const r = files([
+			{ filename: 'tests/config/skills.spec.ts', status: 'modified', deletions: 3 }
+		]);
+		expect(factsOf(r).facts.testsProblem).toContain(
+			'tests/config/skills.spec.ts (3 lines removed)'
+		);
 	});
 });

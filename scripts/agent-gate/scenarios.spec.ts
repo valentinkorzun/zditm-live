@@ -20,6 +20,15 @@ type PrExpect = {
 	calls: string[];
 	/** The body of the first comment the gate writes. */
 	comment?: string;
+	/** When the gate's alarm should fire for this step (ISO), or null for none (item 1). */
+	wakeAt?: string | null;
+};
+type RerunExpect = {
+	rerun: number | null;
+	/** The re-run pass's alarm time (ISO), or null for none. */
+	wakeAt?: string | null;
+	/** The runs the pass reports as ended without a PR, as `#issue run`. */
+	noPr?: string[];
 };
 type RerunBase = {
 	issues: RawIssue[];
@@ -39,7 +48,7 @@ type Scenario =
 			source: string;
 			kind: 'rerun';
 			base: RerunBase;
-			steps: Step<RerunBase, { rerun: number | null }>[];
+			steps: Step<RerunBase, RerunExpect>[];
 	  };
 
 const scenarios = readdirSync(DIR)
@@ -83,6 +92,9 @@ for (const { file, scenario } of scenarios) {
 						const comment = result.calls.find((c) => c.path.endsWith('/comments'));
 						expect(comment?.body.body).toBe(step.expect.comment);
 					}
+					if (step.expect.wakeAt !== undefined) {
+						expect(result.wakeAt?.toISOString() ?? null).toBe(step.expect.wakeAt);
+					}
 				});
 			});
 		} else {
@@ -94,6 +106,12 @@ for (const { file, scenario } of scenarios) {
 					const runId = result.call ? Number(result.call.path.split('/')[3]) : null;
 					expect(runId, result.lines.join('\n')).toBe(step.expect.rerun);
 					if (result.call) expect(result.call.path).toBe(`/actions/runs/${runId}/rerun`);
+					if (step.expect.wakeAt !== undefined) {
+						expect(result.wakeAt?.toISOString() ?? null).toBe(step.expect.wakeAt);
+					}
+					if (step.expect.noPr !== undefined) {
+						expect(result.noPr.map((n) => `#${n.issue} ${n.runId}`)).toEqual(step.expect.noPr);
+					}
 				});
 			});
 		}

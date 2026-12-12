@@ -1,0 +1,69 @@
+name: Gate timer
+
+# The Agent PR gate's alarm (change gate-alarm-and-checks, item 1). When the gate waits for a time
+# it knows (a z.ai quota reset, a refused agent's retry, a fix request's hour), it dispatches this
+# workflow with that time; the job sleeps until then and dispatches the gate. GitHub's schedule is
+# late or dropped under load, so the gate's cron stays only as the backup. The gate dispatches it
+# once per pass with the earliest time; this group keeps only the newest alarm.
+on:
+  workflow_dispatch:
+    inputs:
+      at:
+        description: When to wake the gate, an ISO UTC time (2026-12-12T15:10:00.000Z); capped at 5 h 50 min.
+        required: true
+        type: string
+
+concurrency:
+  group: gate-timer
+  cancel-in-progress: true
+
+# Only to cancel a stuck gate run and to dispatch the gate. No checkout, no secrets.
+permissions:
+  actions: write
+
+jobs:
+  wait:
+    runs-on: ubuntu-latest
+    # A GitHub-hosted job ends after 6 h; the sleep is capped at 5 h 50 min.
+    timeout-minutes: 358
+    steps:
+      # The scripts below use node for time arithmetic; the project's version (.nvmrc), not the
+      # runner image's default. No checkout, so the version is written here.
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - name: Sleep until the time
+        env:
+          AT: ${{ inputs.at }}
+        run: |
+          set -euo pipefail
+          if ! [[ "$AT" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]{3})?Z$ ]]; then
+            echo "::error::at must be an ISO UTC time such as 2026-12-12T15:10:00.000Z."
+            exit 1
+          fi
+          seconds=$(node -e '
+            const at = Date.parse(process.env.AT);
+            if (Number.isNaN(at)) process.exit(1);
+            console.log(Math.max(0, Math.min(21000, Math.ceil((at - Date.now()) / 1000))));
+          ')
+          echo "Sleeping ${seconds} s, until $AT or at most 5 h 50 min."
+          sleep "$seconds"
+      # A gate run that never gets a runner holds the gate's concurrency group: schedule run
+      # 48952430254 waited from 08:28 to 11:08 UTC on 2026-12-12 with no runner and no other gate
+      # run in between. A gate run takes under a minute, so one queued over 15 minutes is stuck.
+      - name: Cancel gate runs stuck in the queue
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          cutoff=$(node -e 'console.log(new Date(Date.now() - 15 * 60 * 1000).toISOString())')
+          ids=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/agent-pr-gate.yml/runs?status=queued&per_page=100" \
+            --jq ".workflow_runs[] | select(.created_at < \"$cutoff\") | .id")
+          for id in $ids; do
+            echo "Cancelling gate run $id: queued since before $cutoff."
+            gh api -X POST "repos/$GITHUB_REPOSITORY/actions/runs/$id/cancel"
+          done
+      - name: Wake the gate
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run agent-pr-gate.yml --repo "$GITHUB_REPOSITORY" --ref main

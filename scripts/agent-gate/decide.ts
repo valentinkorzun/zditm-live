@@ -75,10 +75,36 @@ export type PrFacts = {
 	fixerRetryAt: string;
 	/** Why the fixer must not start now: the z.ai quota skipped its last run; '' otherwise. */
 	fixerQuotaHold: string;
+	/**
+	 * Why gh-aw's threat detection leaves the PR to the owner: its body carries the engine-error or
+	 * threat-detected marker (change gate-alarm-and-checks, M6); '' otherwise.
+	 */
+	threatProblem: string;
+	/** Why the gate cannot trust the PR's file list: GitHub lists fewer files than the PR has (L5). */
+	filesProblem: string;
+	/** Why the PR goes to the owner for its tests: it removes or renames a test, or cuts tests/config (M2). */
+	testsProblem: string;
+	/** When each known wait ends, for the gate's alarm (change gate-alarm-and-checks, item 1). */
+	wakeTimes: WakeTimes;
+};
+
+/** The ends of the waits the gate can time; each is set only while that wait is ahead. */
+export type WakeTimes = {
+	/** The refused reviewer may be dispatched again. */
+	reviewerRetry?: Date;
+	/** The z.ai quota reset plus margin after the reviewer's last skip. */
+	quota?: Date;
+	/** The refused fixer may be asked again. */
+	fixerRetry?: Date;
+	/** The z.ai quota reset plus margin after the fixer's last skip. */
+	fixerQuota?: Date;
+	/** A fix request with no answer stops counting as in flight. */
+	fixPending?: Date;
 };
 
 export type Action =
-	| { kind: 'wait'; reason: string; needsOwner?: true }
+	/** `until`: when the wait ends, if the gate knows; the alarm wakes the gate then (item 1). */
+	| { kind: 'wait'; reason: string; needsOwner?: true; until?: Date }
 	| { kind: 'dispatch-review' }
 	| { kind: 'update-branch' }
 	| { kind: 'merge' }
@@ -94,6 +120,11 @@ export type Action =
 /** The gate takes only PRs the App opened with the label `agent`; people's PRs are left alone. */
 export function isAgentPr(author: string, labels: readonly string[]): boolean {
 	return author === AGENT_AUTHOR && labels.includes('agent');
+}
+
+/** A wait that ends at `until` when that is known; no `until` key otherwise. */
+function waitUntil(reason: string, until: Date | undefined): Action {
+	return until ? { kind: 'wait', reason, until } : { kind: 'wait', reason };
 }
 
 /** Closing this PR would be the issue's last allowed attempt: give up instead of sending back. */
@@ -113,7 +144,9 @@ function fix(f: PrFacts, reason: string): Action {
 	if (f.fixAnswer?.outcome === 'no-fix') {
 		return { kind: 'hand-to-owner', reason: `The PR fixer found no fix: ${f.fixAnswer.cause}` };
 	}
-	if (f.fixPending) return { kind: 'wait', reason: 'The PR fixer is working on this head.' };
+	if (f.fixPending) {
+		return waitUntil('The PR fixer is working on this head.', f.wakeTimes.fixPending);
+	}
 	if (f.fixAttempts >= MAX_FIX_ATTEMPTS) {
 		return {
 			kind: 'hand-to-owner',
@@ -121,13 +154,13 @@ function fix(f: PrFacts, reason: string): Action {
 		};
 	}
 	if (f.fixerRefused) {
-		return {
-			kind: 'wait',
-			reason: `The PR fixer failed twice in a row within minutes; next try at ${f.fixerRetryAt} UTC.`
-		};
+		return waitUntil(
+			`The PR fixer failed twice in a row within minutes; next try at ${f.fixerRetryAt} UTC.`,
+			f.wakeTimes.fixerRetry
+		);
 	}
 	// A fixer started in a quota hole skips itself; the wait posts no request, so spends no attempt.
-	if (f.fixerQuotaHold) return { kind: 'wait', reason: f.fixerQuotaHold };
+	if (f.fixerQuotaHold) return waitUntil(f.fixerQuotaHold, f.wakeTimes.fixerQuota);
 	return { kind: 'request-fix', reason };
 }
 
@@ -164,6 +197,10 @@ export function decide(f: PrFacts): Action {
 	if (f.ownerHold) {
 		return { kind: 'wait', reason: `The owner has this PR (label ${NEEDS_OWNER_LABEL}).` };
 	}
+	// gh-aw's threat detection did not clear the PR, or GitHub's file list is cut short: code cannot
+	// check what it cannot see, so the owner has it (change gate-alarm-and-checks, M6 and L5).
+	if (f.threatProblem) return { kind: 'hand-to-owner', reason: f.threatProblem };
+	if (f.filesProblem) return { kind: 'hand-to-owner', reason: f.filesProblem };
 	if (f.coach) return decideCoach(f);
 	// No checked linked issue: close the PR and start no agent (plan dispatches nobody without one).
 	if (f.issueProblem) return { kind: 'send-back', reason: f.issueProblem };
@@ -174,6 +211,8 @@ export function decide(f: PrFacts): Action {
 	}
 	// Checked in code, not only by a test the same PR could delete; a fix would edit it again.
 	if (f.inlangProblem) return sendBack(f, f.inlangProblem);
+	// Removing a test is the cheapest way to a green Verify; only the owner accepts that (M2).
+	if (f.testsProblem) return { kind: 'hand-to-owner', reason: f.testsProblem };
 	if (f.conflicts) return fix(f, 'It conflicts with main.');
 	if (f.verify === 'failure') return fix(f, `Verify failed: ${f.verifyUrl}`);
 	if (f.verify !== 'success') return { kind: 'wait', reason: `Verify is ${f.verify}.` };
@@ -194,14 +233,14 @@ export function decide(f: PrFacts): Action {
 			};
 		}
 		if (f.reviewerRefused) {
-			return {
-				kind: 'wait',
-				reason: `The PR reviewer failed twice in a row within minutes; next try at ${f.reviewerRetryAt} UTC.`
-			};
+			return waitUntil(
+				`The PR reviewer failed twice in a row within minutes; next try at ${f.reviewerRetryAt} UTC.`,
+				f.wakeTimes.reviewerRetry
+			);
 		}
 		// A reviewer started in a quota hole skips itself, and that would spend one of the head's
 		// two tries; the wait posts no try marker.
-		if (f.quotaHold) return { kind: 'wait', reason: f.quotaHold };
+		if (f.quotaHold) return waitUntil(f.quotaHold, f.wakeTimes.quota);
 		return { kind: 'dispatch-review' };
 	}
 	return { kind: 'merge' };

@@ -28,6 +28,10 @@ function facts(overrides: Partial<PrFacts>): PrFacts {
 		fixerRefused: false,
 		fixerRetryAt: '',
 		fixerQuotaHold: '',
+		threatProblem: '',
+		filesProblem: '',
+		testsProblem: '',
+		wakeTimes: {},
 		...overrides
 	};
 }
@@ -364,5 +368,97 @@ describe('decide: a proven coach PR is checked and left to the owner (agent-coac
 			kind: 'send-back',
 			reason: 'It changes files agents may not change: AGENTS.md'
 		});
+	});
+});
+
+describe('decide: a wait with a known end carries it, for the alarm (gate-alarm-and-checks, 1)', () => {
+	const T = new Date('2026-12-12T12:40:00Z');
+
+	test('a refused reviewer waits until its retry time', () => {
+		const f = facts({
+			verdict: 'none',
+			reviewerRefused: true,
+			reviewerRetryAt: '12:40',
+			wakeTimes: { reviewerRetry: T }
+		});
+		expect(decide(f)).toMatchObject({ kind: 'wait', until: T });
+	});
+
+	test('a quota hold on the reviewer waits until the reset plus margin', () => {
+		const f = facts({ verdict: 'none', quotaHold: 'held', wakeTimes: { quota: T } });
+		expect(decide(f)).toEqual({ kind: 'wait', reason: 'held', until: T });
+	});
+
+	test('a pending fix waits until the request expires', () => {
+		const f = facts({
+			verdict: 'changes',
+			fixAttempts: 1,
+			fixPending: true,
+			wakeTimes: { fixPending: T }
+		});
+		expect(decide(f)).toMatchObject({ kind: 'wait', until: T });
+	});
+
+	test('a refused fixer and a quota hold on the fixer wait until their times', () => {
+		const refused = facts({
+			verify: 'failure',
+			fixerRefused: true,
+			fixerRetryAt: '12:40',
+			wakeTimes: { fixerRetry: T }
+		});
+		expect(decide(refused)).toMatchObject({ kind: 'wait', until: T });
+		const held = facts({
+			verify: 'failure',
+			fixerQuotaHold: 'held',
+			wakeTimes: { fixerQuota: T }
+		});
+		expect(decide(held)).toEqual({ kind: 'wait', reason: 'held', until: T });
+	});
+
+	test('a wait without a known end has no time', () => {
+		expect(decide(facts({ verify: 'pending' }))).toEqual({
+			kind: 'wait',
+			reason: 'Verify is pending.'
+		});
+		expect(decide(facts({ verdict: 'none', reviewInProgress: true }))).not.toHaveProperty('until');
+	});
+});
+
+describe('decide: what code cannot clear goes to the owner (gate-alarm-and-checks, 3 to 5)', () => {
+	test('a threat-detection marker hands the PR to the owner, before any other check', () => {
+		const f = facts({
+			threatProblem: 'gh-aw threat detection could not finish.',
+			issueProblem: 'x'
+		});
+		expect(decide(f)).toEqual({
+			kind: 'hand-to-owner',
+			reason: 'gh-aw threat detection could not finish.'
+		});
+	});
+
+	test('a file list shorter than the PR hands it to the owner', () => {
+		const f = facts({ filesProblem: 'GitHub lists 3000 of 3100 changed files.' });
+		expect(decide(f)).toEqual({
+			kind: 'hand-to-owner',
+			reason: 'GitHub lists 3000 of 3100 changed files.'
+		});
+	});
+
+	test('a PR that removes or renames tests goes to the owner, never merged', () => {
+		const f = facts({ testsProblem: 'It removes tests: tests/config/a.spec.ts' });
+		expect(decide(f)).toEqual({
+			kind: 'hand-to-owner',
+			reason: 'It removes tests: tests/config/a.spec.ts'
+		});
+	});
+
+	test('a forbidden file still sends the PR back first', () => {
+		const f = facts({ files: ['package.json'], testsProblem: 'It removes tests: x.spec.ts' });
+		expect(decide(f).kind).toBe('send-back');
+	});
+
+	test('the owner label still wins: the PR waits', () => {
+		const f = facts({ ownerHold: true, threatProblem: 'x' });
+		expect(decide(f).kind).toBe('wait');
 	});
 });

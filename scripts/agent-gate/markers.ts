@@ -92,6 +92,20 @@ export function isHandedToOwner(body: string, head: string): boolean {
 	return body.startsWith(`${HANDED} ${head}. `);
 }
 
+const WORKER_NO_PR = 'Agent PR gate: issue-worker run';
+
+/**
+ * The gate's note on an `agent` issue whose newest worker run ended without a pull request and will
+ * not be re-run (change gate-alarm-and-checks, reliability 4). One per run id.
+ */
+export function workerNoPr(runId: number, repo: string): string {
+	return `${WORKER_NO_PR} ${runId} ended without a pull request, and the gate will not re-run it. The owner decides what next: https://github.com/${repo}/actions/runs/${runId}`;
+}
+
+export function isWorkerNoPr(body: string, runId: number): boolean {
+	return body.startsWith(`${WORKER_NO_PR} ${runId} ended without a pull request`);
+}
+
 /** What the PR fixer answered for one head (pr-fixer.md: `PR fixer: …`, then `Head:` and `Cause:`). */
 export type FixerAnswer = { outcome: 'fixed' | 'no-fix'; head: string; cause: string };
 

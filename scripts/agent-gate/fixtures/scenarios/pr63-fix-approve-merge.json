@@ -8,6 +8,7 @@
 			"body": "A pure function turns the time of one departure into the text of the board.\n\nCloses #48",
 			"head": { "sha": "b429453e244d13f205584b4d13031bff58d86088" },
 			"mergeable": true,
+			"changed_files": 3,
 			"labels": [{ "name": "agent" }]
 		},
 		"closingIssues": [
@@ -108,6 +109,7 @@
 					"body": "A pure function turns the time of one departure into the text of the board.\n\nCloses #48",
 					"head": { "sha": "2222222222222222222222222222222222222222" },
 					"mergeable": true,
+					"changed_files": 3,
 					"labels": [{ "name": "agent" }]
 				},
 				"comments": [
