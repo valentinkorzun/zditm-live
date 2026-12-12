@@ -16,6 +16,8 @@
 	"stop_departures_updated": "Оновлено о",
 	"stop_unknown": "Зупинки з такою назвою немає.",
 	"back_home": "Повернутися на головну сторінку",
+	"favourites_label": "Улюблені зупинки",
+	"stop_favourite_label": "Улюблена зупинка",
 	"departure_now": "зараз",
 	"departure_canceled": "скасовано",
 	"departure_minutes_unit": "хв"

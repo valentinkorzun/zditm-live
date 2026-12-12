@@ -16,6 +16,8 @@
 	"stop_departures_updated": "Updated",
 	"stop_unknown": "There is no stop with this name.",
 	"back_home": "Back to the home page",
+	"favourites_label": "Favourite stops",
+	"stop_favourite_label": "Favourite stop",
 	"departure_now": "now",
 	"departure_canceled": "canceled",
 	"departure_minutes_unit": "min"

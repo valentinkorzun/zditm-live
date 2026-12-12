@@ -16,6 +16,8 @@
 	"stop_departures_updated": "Zaktualizowano o",
 	"stop_unknown": "Nie ma przystanku o tej nazwie.",
 	"back_home": "Wróć do strony głównej",
+	"favourites_label": "Ulubione przystanki",
+	"stop_favourite_label": "Ulubiony przystanek",
 	"departure_now": "teraz",
 	"departure_canceled": "odwołany",
 	"departure_minutes_unit": "min"
