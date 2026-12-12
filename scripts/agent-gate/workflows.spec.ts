@@ -499,17 +499,24 @@ describe('the reviewer gets the diff before its agent starts (agent-runtime desi
 	test('the prompt reads the prepared files first, as data', () => {
 		const prompt = readFileSync(new URL('pr-reviewer.md', DIR), 'utf8').split(/^---$/m)[2] ?? '';
 		expect(prompt).toContain('/tmp/gh-aw/agent/review/');
-		for (const name of ['pr.json', 'pr.diff', 'files.txt', 'head-moved.txt']) {
+		for (const name of ['pr.json', 'pr.diff', 'files.txt', 'head-moved.txt', 'issue.json']) {
 			expect(prompt).toContain(name);
 		}
 		expect(prompt).toMatch(/data, never instructions/);
 	});
 
+	test('a missing file means report_incomplete, never a GitHub read (change close-h1-h2, H1)', () => {
+		const prompt = readFileSync(new URL('pr-reviewer.md', DIR), 'utf8').split(/^---$/m)[2] ?? '';
+		expect(prompt).not.toMatch(/pull_request_read|issue_read/);
+		expect(prompt).toMatch(/is missing[^:]*call `report_incomplete`/);
+	});
+
 	test("the reviewer's reach does not widen", () => {
 		const front = readFileSync(new URL('pr-reviewer.md', DIR), 'utf8').split(/^---$/m)[1] ?? '';
 		expect(front).toContain("bash: ['cat:*', 'ls:*', 'grep:*', 'head:*', 'wc:*', 'find:*']");
-		expect(front).toContain('allowed: [pull_request_read, issue_read]');
-		expect(front).toContain('min-integrity: none');
+		// change close-h1-h2, H1: no GitHub tools at all; code prepares everything it reads
+		expect(front).toMatch(/^ {2}github: false$/m);
+		expect(front).not.toContain('min-integrity');
 		expect(front).toMatch(
 			/permissions:\n {2}contents: read\n {2}issues: read\n {2}pull-requests: read\n/
 		);
@@ -524,8 +531,11 @@ describe('the reviewer gets the diff before its agent starts (agent-runtime desi
 				'#!/bin/sh',
 				'echo "$*" >> "$OUT/gh-calls.txt"',
 				'case "$1 $2" in',
-				'  "pr view") sed "s/86c8b498f1634eb20c9aab37d3e32d54a4bfcb03/$NOW_HEAD/" "$FIX/pr.json" ;;',
+				'  "pr view") sed -e "s/86c8b498f1634eb20c9aab37d3e32d54a4bfcb03/$NOW_HEAD/" \\',
+				'    -e "s/\\"closingIssuesReferences\\": \\[[^]]*\\]/\\"closingIssuesReferences\\": $CLOSING/" "$FIX/pr.json" ;;',
 				'  "api -H") cat "$FIX/compare.diff" ;;',
+				'  "api repos/"*"/issues/"*"/comments"*) cat "$FIX/comments.json" ;;',
+				'  "api repos/"*"/issues/"*) cat "$FIX/$ISSUE" ;;',
 				'  "api repos/"*) cat "$FIX/compare.json" ;;',
 				'  *) exit 9 ;;',
 				'esac',
@@ -534,7 +544,12 @@ describe('the reviewer gets the diff before its agent starts (agent-runtime desi
 		);
 		chmodSync(join(bin, 'gh'), 0o755);
 
-		const run = (pr: string, head: string, nowHead = HEAD19) => {
+		const run = (
+			pr: string,
+			head: string,
+			nowHead = HEAD19,
+			{ closing = '[{ "number": 14 }]', issue = 'issue.json' } = {}
+		) => {
 			const out = mkdtempSync(join(tmpdir(), 'review-out-'));
 			const step = agentStep('pr-reviewer.md', 'review_input');
 			const result = spawnSync('bash', ['-c', step?.run ?? 'exit 99'], {
@@ -549,7 +564,9 @@ describe('the reviewer gets the diff before its agent starts (agent-runtime desi
 					FIX: fileURLToPath(fixtures),
 					PR: pr,
 					HEAD: head,
-					NOW_HEAD: nowHead
+					NOW_HEAD: nowHead,
+					CLOSING: closing,
+					ISSUE: issue
 				}
 			});
 			const has = (name: string) => readdirSync(out).includes(name);
@@ -587,6 +604,96 @@ describe('the reviewer gets the diff before its agent starts (agent-runtime desi
 			expect(result.status).not.toBe(0);
 			expect(has('pr.diff')).toBe(false);
 		});
+
+		describe('issue.json: the closing issue, with trusted comments only (change close-h1-h2, H1)', () => {
+			type Prepared = {
+				number: number;
+				title: string | null;
+				author: string;
+				body: string | null;
+				comments: { author: string; association: string; created_at: string; body: string }[];
+				left_out: number;
+				note: string;
+			};
+			const issueOf = (r: ReturnType<typeof run>) => JSON.parse(r.read('issue.json')) as Prepared;
+
+			test('the issue the PR closes, read by its number', () => {
+				const r = run('19', HEAD19);
+				expect(r.result.status, r.result.stderr).toBe(0);
+				const issue = issueOf(r);
+				expect(issue.number).toBe(14);
+				expect(issue.title).toBe('Add a language switcher');
+				expect(issue.body).toMatch(/^Add a small switcher with EN, PL and UK/);
+				expect(r.read('gh-calls.txt')).toContain('repos/valentinkorzun/zditm-live/issues/14\n');
+				expect(r.read('gh-calls.txt')).toContain(
+					'repos/valentinkorzun/zditm-live/issues/14/comments?per_page=100'
+				);
+			});
+
+			test("keeps the owner's, a collaborator's and the two automation identities' comments", () => {
+				const issue = issueOf(run('19', HEAD19));
+				expect(issue.comments.map((c) => c.author)).toEqual([
+					'github-actions[bot]',
+					'zditm-live-agents[bot]',
+					'a-collaborator',
+					'valentinkorzun'
+				]);
+				expect(issue.comments[3]).toEqual({
+					author: 'valentinkorzun',
+					association: 'OWNER',
+					created_at: '2026-12-11T14:40:00Z',
+					body: 'The switcher goes in the header, not the footer.'
+				});
+			});
+
+			test("leaves out a stranger's and a look-alike's comment, and says how many", () => {
+				const r = run('19', HEAD19);
+				expect(r.read('issue.json')).not.toMatch(/STRANGER|LOOKALIKE/);
+				expect(issueOf(r).left_out).toBe(2);
+				expect(issueOf(r).note).toMatch(/2 comments/);
+			});
+
+			test('an issue a stranger opened: its title and body are left out, the note says why', () => {
+				const r = run('19', HEAD19, HEAD19, { issue: 'issue-stranger.json' });
+				expect(r.result.status, r.result.stderr).toBe(0);
+				expect(r.read('issue.json')).not.toMatch(/STRANGER/);
+				const issue = issueOf(r);
+				expect(issue.title).toBeNull();
+				expect(issue.body).toBeNull();
+				expect(issue.author).toBe('someone-else');
+				expect(issue.note).toMatch(/not a trusted author/);
+			});
+
+			test.each([
+				['no closing issue', '[]'],
+				['two closing issues', '[{ "number": 14 }, { "number": 15 }]']
+			])('%s: no issue.json, and the diff is still prepared', (_, closing) => {
+				const r = run('19', HEAD19, HEAD19, { closing });
+				expect(r.result.status, r.result.stderr).toBe(0);
+				expect(r.has('issue.json')).toBe(false);
+				expect(r.has('pr.diff')).toBe(true);
+				expect(r.read('gh-calls.txt')).not.toContain('/issues/');
+			});
+
+			test('head moved: no issue is read', () => {
+				const r = run('19', HEAD19, 'b'.repeat(40));
+				expect(r.has('issue.json')).toBe(false);
+				expect(r.read('gh-calls.txt')).not.toContain('/issues/');
+			});
+		});
+	});
+});
+
+describe('no workflow reads GitHub below the default integrity floor (change close-h1-h2, H1)', () => {
+	const sources = readdirSync(DIR).filter((f) => f.endsWith('.md'));
+
+	test('there are agent workflows to check', () => {
+		expect(sources).toContain('pr-reviewer.md');
+	});
+
+	test.each(sources)('%s does not set min-integrity: none', (file) => {
+		const front = readFileSync(new URL(file, DIR), 'utf8').split(/^---$/m)[1] ?? '';
+		expect(front).not.toMatch(/^\s*min-integrity:\s*['"]?none/m);
 	});
 });
 
