@@ -135,6 +135,8 @@ comments they come from.
 - `index.json`: the failed, timed-out and cancelled jobs of the five workflows below in the last 7
   days, newest first: workflow, run, job, conclusion, failed step, link, and `file`, the excerpt of
   its log (null with a `note` when the log was not available or a limit was reached).
+  `index.json` already lists every failed, timed-out and cancelled job of the week, so list or read
+  runs only to check something the index lacks.
 - `jobs/<job id>.txt`: the excerpt: under `Signals:`, the lines that say why an agent run ended (an
   API error such as z.ai's 429, the final `terminal_reason`); then each `##[error]` line with the
   lines above it, or the last lines of a job with no error line.
