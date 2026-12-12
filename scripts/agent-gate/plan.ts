@@ -1,6 +1,5 @@
 import type { Action } from './decide.ts';
 import {
-	coachWaits,
 	fixRequested,
 	handedToOwner,
 	NEEDS_OWNER_LABEL,
@@ -27,8 +26,6 @@ export type PlanContext = {
 	ownerNotified: boolean;
 	/** The newest gate reviewer run for this head was skipped by the z.ai quota. */
 	previousSkipped: boolean;
-	/** The gate proved this PR the agent-coach's (change agent-coach, design 3). */
-	coach: boolean;
 	/** Fix requests on this PR that reached the fixer (change pr-fixer, design 3). */
 	fixAttempts: number;
 	/** The newest gate fixer run for this head was skipped by the z.ai quota. */
@@ -64,12 +61,8 @@ export function plan(action: Action, ctx: PlanContext): Call[] {
 	switch (action.kind) {
 		case 'wait': {
 			if (!action.needsOwner || ctx.ownerNotified) return [];
-			const note = ctx.coach ? coachWaits(head, action.reason) : needsOwner(head, action.reason);
-			return [comment(pr, note)];
+			return [comment(pr, needsOwner(head, action.reason))];
 		}
-		case 'close':
-			// A coach PR has no issue to send back to: close it with the reason, start nobody.
-			return [closePr(pr), comment(pr, `Agent PR gate closed this coach PR: ${action.reason}`)];
 		case 'dispatch-review':
 			return [
 				dispatch('pr-reviewer.lock.yml', { pr: String(pr), head }),

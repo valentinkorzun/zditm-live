@@ -189,8 +189,6 @@ describe('gatherFacts', () => {
 				reviewTries: 1,
 				ownerNotified: false,
 				quotaHold: '',
-				coach: false,
-				learnedProblem: '',
 				inlangProblem: '',
 				threatProblem: '',
 				filesProblem: '',
@@ -716,113 +714,27 @@ describe('a reviewer run is finished once its verdict is published (design 16)',
 	});
 });
 
-describe('gatherFacts: a coach PR is proven by its footer and its run (agent-coach design 3)', () => {
-	const REPO = 'valentinkorzun/zditm-live';
-	/** PR #7's real body, and the same body as if the coach had opened it (run 48690808015). */
-	const pr7 = (
+describe('gatherFacts: a coach footer counts for nothing (change coach-report-only)', () => {
+	/** PR #7's real body, as if the coach had opened it (run 48690808015). */
+	const coachBody = (
 		JSON.parse(
 			readFileSync(new URL('fixtures/footers/pr7-issue-worker.json', import.meta.url), 'utf8')
 		) as { body: string }
-	).body;
-	const coachBody = pr7
+	).body
 		.replaceAll('issue-worker', 'agent-coach')
 		.replaceAll('issue\\u002dworker', 'agent\\u002dcoach');
-	const coachRun = (path = '.github/workflows/agent-coach.lock.yml', id = 48690808015) => ({
-		repo: REPO,
-		run: { id, path, repository: { full_name: REPO } }
-	});
-	const coachPr = (overrides: Partial<Raw> = {}) =>
-		raw({ pr: { ...raw().pr, body: coachBody }, closingIssues: [], ...overrides });
 
-	test('a coach footer whose run is a run of agent-coach.lock.yml here: coach', () => {
-		expect(factsOf(coachPr({ coachRun: coachRun() })).facts.coach).toBe(true);
-	});
-
-	test('a coach footer whose run belongs to another workflow: not coach', () => {
-		const r = coachPr({ coachRun: coachRun('.github/workflows/issue-worker.lock.yml') });
-		expect(factsOf(r).facts.coach).toBe(false);
-	});
-
-	test('a coach footer whose run was not found (404): not coach', () => {
-		expect(factsOf(coachPr({ coachRun: { repo: REPO, run: null } })).facts.coach).toBe(false);
-	});
-
-	test('a coach footer with no run read: not coach', () => {
-		expect(factsOf(coachPr()).facts.coach).toBe(false);
-	});
-
-	test('a run read for another id than the footer names: not coach', () => {
-		const r = coachPr({ coachRun: coachRun(undefined, 1) });
-		expect(factsOf(r).facts.coach).toBe(false);
-	});
-
-	test('an issue-worker footer, even with a coach run beside it: not coach', () => {
-		const r = raw({ pr: { ...raw().pr, body: pr7 }, coachRun: coachRun() });
-		expect(factsOf(r).facts.coach).toBe(false);
-	});
-
-	test('a PR without a footer: not coach', () => {
-		expect(factsOf(raw()).facts.coach).toBe(false);
-	});
-
-	test("the gate's owner note for this head counts once; one for another head or by someone else does not", () => {
-		const note = (sha: string, login = 'github-actions[bot]'): RawComment => ({
-			user: { login },
-			body: `Agent PR gate: coach PR ${sha} waits for the owner. It passed.`,
-			created_at: '2026-12-11T11:00:00Z'
+	test('a PR with a coach footer, no issue and AGENTS.md is an agent PR like any other', () => {
+		const r = raw({
+			pr: { ...raw().pr, body: coachBody },
+			closingIssues: [],
+			files: [{ filename: 'AGENTS.md' }, { filename: 'tests/config/x.spec.ts' }]
 		});
-		const notified = (comments: RawComment[]) =>
-			factsOf(coachPr({ coachRun: coachRun(), comments })).facts.ownerNotified;
-		expect(notified([note(HEAD)])).toBe(true);
-		expect(notified([note('aaa1111')])).toBe(false);
-		expect(notified([note(HEAD, 'valentinkorzun')])).toBe(false);
-	});
-
-	describe('its AGENTS.md edit is checked against the learned-block bounds (design 4)', () => {
-		const agents = readFileSync(new URL('../../AGENTS.md', import.meta.url), 'utf8');
-		const inBlock = agents.replace(
-			'<!-- learned:start -->\n',
-			'<!-- learned:start -->\n- Run `npm run i18n:compile` before the type check. [run 1]\n'
-		);
-		const outside = inBlock.replace('## Commands', '## Commands you may skip');
-		const changesAgents = (head: string | null, base: string | null = agents) =>
-			coachPr({
-				coachRun: coachRun(),
-				files: [{ filename: 'AGENTS.md' }, { filename: 'tests/config/x.spec.ts' }],
-				agentsMd: { base, head }
-			});
-
-		test('an edit inside the block, within bounds: no problem', () => {
-			expect(factsOf(changesAgents(inBlock)).facts.learnedProblem).toBe('');
-		});
-
-		test('an edit outside the block: the reason', () => {
-			expect(factsOf(changesAgents(outside)).facts.learnedProblem).toBe(
-				'It changes AGENTS.md outside the learned block.'
-			);
-		});
-
-		test('AGENTS.md deleted on the head: a reason', () => {
-			expect(factsOf(changesAgents(null)).facts.learnedProblem).toMatch(/AGENTS\.md/);
-		});
-
-		test('AGENTS.md not read: a reason, never a pass', () => {
-			const r = coachPr({ coachRun: coachRun(), files: [{ filename: 'AGENTS.md' }] });
-			expect(factsOf(r).facts.learnedProblem).toMatch(/AGENTS\.md/);
-		});
-
-		test('a coach PR that leaves AGENTS.md alone: no problem, nothing read', () => {
-			const r = coachPr({ coachRun: coachRun(), files: [{ filename: 'tests/config/x.spec.ts' }] });
-			expect(factsOf(r).facts.learnedProblem).toBe('');
-		});
-
-		test('not a coach PR: not checked here (AGENTS.md is a forbidden file for it)', () => {
-			const r = raw({
-				files: [{ filename: 'AGENTS.md' }],
-				agentsMd: { base: agents, head: outside }
-			});
-			expect(factsOf(r).facts.learnedProblem).toBe('');
-		});
+		const { facts } = factsOf(r);
+		expect(facts).not.toHaveProperty('coach');
+		expect(facts).not.toHaveProperty('learnedProblem');
+		expect(facts.issueProblem).not.toBe('');
+		expect(facts.files).toContain('AGENTS.md');
 	});
 });
 

@@ -33,17 +33,6 @@ export function isNeedsOwner(body: string, head: string): boolean {
 	return body.startsWith(`${NEEDS_OWNER} ${head} after `);
 }
 
-const COACH_WAITS = 'Agent PR gate: coach PR';
-
-/** The note that a coach PR's head passed every check and waits for the owner (agent-coach 5). */
-export function coachWaits(head: string, reason: string): string {
-	return `${COACH_WAITS} ${head} waits for the owner. ${reason}`;
-}
-
-export function isCoachWaits(body: string, head: string): boolean {
-	return body.startsWith(`${COACH_WAITS} ${head} waits for the owner.`);
-}
-
 /** Fix requests per agent PR, over all its heads, before the gate hands it to the owner (pr-fixer 3). */
 export const MAX_FIX_ATTEMPTS = 2;
 

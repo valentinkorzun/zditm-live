@@ -22,18 +22,18 @@ PWA for Szczecin buses and trams on the ZDiTM open API. Read before working:
 
 ## Agents
 
-- An agent PR may change only the paths in `scripts/agent-gate/paths.ts` (`ALLOWED_PATHS`; a proven
-  coach PR: `COACH_PATHS`); the gate sends back or closes any other.
+- An agent PR may change only the paths in `scripts/agent-gate/paths.ts` (`ALLOWED_PATHS`); the
+  gate sends back or closes any other. No agent PR changes `AGENTS.md`.
 - The Agent PR gate (`scripts/agent-gate/`, `.github/workflows/agent-pr-gate.yml`) merges agent PRs; agents never merge.
 - A fixable defect (reviewer "changes", Verify failed, conflict) keeps the PR open: the gate starts
   the PR fixer (`pr-fixer.md`, input from `scripts/agent-gate/fix-input.ts`), which pushes one fix
   to that PR's branch, at most two attempts per PR. Then the gate labels the PR `agent-needs-owner`
   and leaves it alone until the owner removes the label.
 - Code decides, AI proposes: an agent's write target comes from its trigger, never from the model
-  (`scripts/agent-gate/workflows.spec.ts` fails on `target: "*"`). ci-doctor labels its issues `ci`;
-  only the owner adds `agent`. No workflow sets `min-integrity: none`: the PR reviewer has no
-  GitHub tools and reads the diff and the issue (trusted authors' comments only) that its
-  pre-step prepared.
+  (`scripts/agent-gate/workflows.spec.ts` fails on `target: "*"`). ci-doctor labels its issues `ci`,
+  the agent-coach its report `coach-report`; only the owner adds `agent`. No workflow sets
+  `min-integrity: none`: the PR reviewer has no GitHub tools and reads the diff and the issue
+  (trusted authors' comments only) that its pre-step prepared.
 - `.github/workflows/*.lock.yml` are generated from the `.md` beside them by `gh aw compile` (gh-aw v1.4.8);
   never edit them by hand. CI fails when they don't match.
 - Skills live in `.claude/skills/` (testing: `zditm-testing`); only the owner changes them, and the
@@ -44,11 +44,10 @@ PWA for Szczecin buses and trams on the ZDiTM open API. Read before working:
 
 ## Learned rules
 
-The agent-coach keeps this block from the agents' own runs (change agent-coach): rules only inside
-the markers, at most 20, at most 3 edits per PR (a changed rule counts as two), each with its
-evidence in brackets. The gate checks those bounds (`scripts/agent-gate/learned.ts`) only for a PR
-it proved came from the coach, refuses this file in every other agent PR, and never merges a coach
-PR: the owner does.
+Rules the agents' own runs taught (change coach-report-only). The weekly agent-coach changes no
+file: it reports problems seen twice, with suggested tests, rules and skill text and their
+evidence, in an issue labelled `coach-report`. Only the owner changes this block: rules only inside
+the markers, each with its evidence in brackets. The gate refuses this file in every agent PR.
 
 <!-- learned:start -->
 

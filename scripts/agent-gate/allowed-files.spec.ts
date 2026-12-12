@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { expect, test } from 'vitest';
-import { ALLOWED_PATHS, COACH_PATHS } from './paths.ts';
+import { ALLOWED_PATHS } from './paths.ts';
 
 /** The `allowed-files` list under `create-pull-request` in a workflow's frontmatter. */
 function allowedFiles(workflow: string): string[] {
@@ -27,8 +27,8 @@ test('the issue-worker may create PRs only on the paths the gate allows', () => 
 	expect(allowedFiles('issue-worker.md')).toEqual([...ALLOWED_PATHS]);
 });
 
-test('the coach may create PRs only on the coach paths (change agent-coach, design 2 and 5)', () => {
-	expect(allowedFiles('agent-coach.md')).toEqual([...COACH_PATHS]);
+test('the coach opens no PR, so it has no allowed-files list (change coach-report-only)', () => {
+	expect(() => allowedFiles('agent-coach.md')).toThrow('agent-coach.md has no allowed-files list');
 });
 
 test('the PR fixer may push only on the paths the gate allows (change pr-fixer, design 7)', () => {
