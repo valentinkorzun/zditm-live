@@ -18,6 +18,31 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+      # The agent path lock (change ci-agent-paths): an agents App PR may change only these paths.
+      # The same list as ALLOWED_PATHS in scripts/agent-gate/paths.ts (ci-paths.spec.ts compares),
+      # written here so it holds even if the gate fails. HEAD is the merge commit, HEAD^1 the base;
+      # --no-renames lists a rename's old path too. No repo script runs here: the PR could change it.
+      - name: Agent PRs change allowed paths only
+        if: github.event_name == 'pull_request' && github.event.pull_request.user.login == 'zditm-live-agents[bot]'
+        shell: bash
+        run: |
+          set -euo pipefail
+          git diff -z --no-renames --name-only HEAD^1 HEAD > "$RUNNER_TEMP/changed"
+          bad=0
+          while IFS= read -r -d '' path; do
+            case "$path" in
+              /*|*//*|./*|*/./*|*/.|../*|*/../*|*/..) ok=no ;;
+              src/*|messages/*|tests/*|project.inlang/settings.json|README.md) ok=yes ;;
+              *) ok=no ;;
+            esac
+            if [ "$ok" = no ]; then
+              printf '::error::Agent PRs may not change: %q\n' "$path"
+              bad=1
+            fi
+          done < "$RUNNER_TEMP/changed"
+          exit "$bad"
       # Agent workflows: each .lock.yml must be what `gh aw compile` makes from its .md (design 8).
       # A step in this job, so the required Verify check covers it and the gate needs no new check.
       - uses: github/gh-aw-actions/setup-cli@77d9990c6365a3aec005be071518ac236abafce5 # v1.4.8
