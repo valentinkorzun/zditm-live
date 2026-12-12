@@ -1,0 +1,10 @@
+{
+	"code": 200,
+	"success": true,
+	"data": {
+		"limits": [
+			{ "type": "CREDIT_LIMIT", "percentage": 0, "nextResetTime": 1797172530000 },
+			{ "type": "CREDIT_LIMIT", "percentage": 59, "nextResetTime": 1797500000000 }
+		]
+	}
+}

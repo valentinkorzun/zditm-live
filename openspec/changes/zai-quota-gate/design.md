@@ -8,7 +8,7 @@ UTC; the reset was 14:45:30 UTC).
 
 z.ai has a free monitor endpoint, `GET https://api.z.ai/api/monitor/usage/quota/limit` with the key in
 `Authorization`, that answers `data.limits[]` with `type: TOKENS_LIMIT`, `percentage` and
-`nextResetTime` (epoch ms). alerty-pl reads it in every agent workflow (`scripts/zai_gate.py`) and
+`nextResetTime` (epoch ms); by 2026-12-12 the type is `CREDIT_LIMIT` (see decision 1). alerty-pl reads it in every agent workflow (`scripts/zai_gate.py`) and
 re-runs lost runs from a separate workflow (`scripts/agent_retry.py`, `agent-retry.yml`).
 
 Our gate (`scripts/agent-gate/`) is code that reads GitHub facts and acts. Its triggers: CI
@@ -50,6 +50,20 @@ dispatched worker's end wakes nobody today.
    - alerty: the same inline step, written into every workflow by `zai_gate.py` between
      `# zai-gate:begin/end` markers, with `--check` in its tests. We differ: we keep few workflows,
      so the block is written by hand and only checked by the test; no generator to maintain.
+   - Amended 2026-12-12: z.ai renamed the limit type. The owner's account answered two
+     `CREDIT_LIMIT` entries (0% and 59%) and no `TOKENS_LIMIT`, so from at least 2026-12-11 22:58
+     UTC every run logged "no token limit in the z.ai answer" and went on: the check was blind for
+     a day without anyone seeing it. Now:
+     - both types count, and the fullest limit decides. The plan's allowance has a 5-hour and a
+       weekly limit, and the answer does not say which is which, so the texts say "fullest of N
+       limits" and give its reset time, which shows the window;
+     - no reading still lets the run go on (fail-open stays: a run that hits the quota costs a 429,
+       not harm), but as a `::warning` in the run summary that names the limit types the answer
+       held (types only, each reduced to A-Z, 0-9 and `_`), so the next format change is seen.
+   - Known effect: when the weekly limit is the fullest, its reset can be days away. The gate then
+     reads the skip notice as stale (decision 4) and re-runs the worker run 30 minutes after it
+     ended; each re-run is skipped again at no model cost, and `MAX_RUN_ATTEMPTS` (3) ends the
+     re-runs, leaving the issue to the owner. Left as is until a weekly hole shows it matters.
 
 2. **Limits per agent: worker 80, reviewer 90, CI doctor 70, coach 60.**
    - A worker run is the longest (about 28 minutes for #14), so it needs the most headroom; a

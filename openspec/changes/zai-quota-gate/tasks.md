@@ -76,6 +76,18 @@
       matches it. Tests first
 - [x] 7.3 `npm run verify` exits 0; the lock files match `gh aw compile`
 
+## 8. z.ai renamed the limit type (TDD, 2026-12-12)
+
+- [x] 8.1 `parseQuota` reads `CREDIT_LIMIT` and `TOKENS_LIMIT`, takes the fullest and counts the
+      limits read; `limitTypes` names the types an answer holds, reduced to A-Z, 0-9 and `_`. Tests
+      first on fixtures `credit-under.json` (0% and 59%, the owner's answer), `credit-over.json`
+      and `unknown-types.json`
+- [x] 8.2 The quota step in all four workflows: the same reading, texts without "5-hour" ("fullest
+      of N limits", reset time); no reading or a failed request is a `::warning` naming the types,
+      and the run goes on. The skip notice still ends with `resets at HH:MM UTC; run skipped`, which
+      the gate reads. Script tests first, seen failing on the old script
+- [x] 8.3 `npm run verify` exits 0; the lock files match `gh aw compile`
+
 ## 5. Verify
 
 - [x] 5.1 `npm run verify` exits 0; the lock files match `gh aw compile`
