@@ -13,6 +13,7 @@
 	"stop_departures_failed": "Не вдалося завантажити відправлення.",
 	"stop_departures_partial": "Не вдалося завантажити відправлення з частини зупинкових пунктів.",
 	"stop_departures_none": "Відправлень немає.",
+	"stop_departures_updated": "Оновлено о",
 	"stop_unknown": "Зупинки з такою назвою немає.",
 	"back_home": "Повернутися на головну сторінку",
 	"departure_now": "зараз",

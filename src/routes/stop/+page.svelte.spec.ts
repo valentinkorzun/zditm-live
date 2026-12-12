@@ -55,7 +55,7 @@ async function openStopPage(name: string | null) {
 	if (name === null) url.searchParams.delete('name');
 	else url.searchParams.set('name', name);
 	window.history.replaceState(window.history.state, '', url);
-	await render(StopPage);
+	return render(StopPage);
 }
 
 /** The list of the departures. */
@@ -71,6 +71,163 @@ const rows = () =>
 		.getByRole('listitem')
 		.all()
 		.map((row) => row.element().textContent.replace(/\s+/g, ' ').trim());
+
+/** The posts of Brama Portowa, the ten the fixtures give it. */
+const POSTS = [
+	'10812',
+	'10813',
+	'10821',
+	'10822',
+	'10823',
+	'10831',
+	'10832',
+	'10833',
+	'10842',
+	'10843'
+];
+
+/** How many boards were asked for since the page opened: one request a post and a load. */
+const boardRequests = () =>
+	askedFor().filter((path) => path.startsWith('/departure-boards/')).length;
+
+// The night of the fixtures, 23:50 in Warsaw (22:50 UTC in December), and the clock is in the
+// hands of the test.
+const START = new Date('2026-12-11T22:50:00Z');
+
+/** What the page says for departures loaded at that time of the clock: "23:50:00". */
+const updatedAt = (clock: string) => `${m.stop_departures_updated()} ${clock}`;
+
+/**
+ * Opens the page on Brama Portowa with a clock the test moves and a page the app sees as
+ * visible, and waits until the departures are shown.
+ */
+async function openShownBoard() {
+	vi.useFakeTimers();
+	vi.setSystemTime(START);
+	answerApi();
+	await openStopPage('Brama Portowa');
+	await expect.element(departures()).toBeInTheDocument();
+}
+
+/** What the app sees of the page: hidden, as a tab in the background, or visible. */
+let visibility: DocumentVisibilityState = 'visible';
+
+/** Shows the page to the app as `next`, as a browser does when its tab goes to the back or comes back. */
+function setPageVisibility(next: 'hidden' | 'visible') {
+	visibility = next;
+	document.dispatchEvent(new Event('visibilitychange'));
+}
+
+describe('stop page refreshing its departures', () => {
+	beforeEach(() => {
+		visibility = 'visible';
+		vi.spyOn(document, 'visibilityState', 'get').mockImplementation(() => visibility);
+	});
+
+	afterEach(() => {
+		vi.useRealTimers();
+		vi.restoreAllMocks();
+	});
+
+	it('says when the departures were loaded, as a clock time in Warsaw', async () => {
+		await openShownBoard();
+
+		// Warsaw is an hour ahead of UTC in December: 22:50:00 UTC is 23:50:00 there.
+		const time = page.getByText(updatedAt('23:50:00'));
+		await expect.element(time).toBeInTheDocument();
+		// Not an announcement: it changes every 30 seconds.
+		await expect.element(page.getByRole('timer')).not.toBeInTheDocument();
+		await expect.element(page.getByRole('status')).not.toBeInTheDocument();
+	});
+
+	it('loads the boards again every 30 seconds', async () => {
+		await openShownBoard();
+		expect(boardRequests()).toBe(POSTS.length);
+
+		await vi.advanceTimersByTimeAsync(29_999);
+		expect(boardRequests()).toBe(POSTS.length);
+
+		await vi.advanceTimersByTimeAsync(1);
+		expect(boardRequests()).toBe(2 * POSTS.length);
+		await expect.element(page.getByText(updatedAt('23:50:30'))).toBeInTheDocument();
+
+		await vi.advanceTimersByTimeAsync(30_000);
+		expect(boardRequests()).toBe(3 * POSTS.length);
+		await expect.element(page.getByText(updatedAt('23:51:00'))).toBeInTheDocument();
+	});
+
+	it('loads none while the page is hidden', async () => {
+		await openShownBoard();
+		setPageVisibility('hidden');
+
+		await vi.advanceTimersByTimeAsync(120_000);
+
+		expect(boardRequests()).toBe(POSTS.length);
+		// The departures are those of the first load still.
+		await expect.element(page.getByText(updatedAt('23:50:00'))).toBeInTheDocument();
+	});
+
+	it('loads none while the page is hidden from the start, until it is seen', async () => {
+		visibility = 'hidden';
+		await openShownBoard();
+		// The first load is made whatever the page: the board is there when the user comes to it.
+		expect(boardRequests()).toBe(POSTS.length);
+
+		await vi.advanceTimersByTimeAsync(90_000);
+		expect(boardRequests()).toBe(POSTS.length);
+
+		setPageVisibility('visible');
+		await expect.element(page.getByText(updatedAt('23:51:30'))).toBeInTheDocument();
+		expect(boardRequests()).toBe(2 * POSTS.length);
+	});
+
+	it('loads them once as soon as the page is visible again, then every 30 seconds', async () => {
+		await openShownBoard();
+		setPageVisibility('hidden');
+		await vi.advanceTimersByTimeAsync(90_000);
+		expect(boardRequests()).toBe(POSTS.length);
+
+		setPageVisibility('visible');
+		await expect.element(page.getByText(updatedAt('23:51:30'))).toBeInTheDocument();
+		expect(boardRequests()).toBe(2 * POSTS.length);
+
+		await vi.advanceTimersByTimeAsync(30_000);
+		expect(boardRequests()).toBe(3 * POSTS.length);
+	});
+
+	it('keeps the departures and their time when a load gets no board', async () => {
+		await openShownBoard();
+		const shown = rows();
+
+		answerApi({ failingPosts: POSTS });
+		await vi.advanceTimersByTimeAsync(30_000);
+
+		// The boards were asked for, and what was loaded before is still shown as it was.
+		expect(boardRequests()).toBe(2 * POSTS.length);
+		expect(rows()).toEqual(shown);
+		await expect.element(page.getByText(updatedAt('23:50:00'))).toBeInTheDocument();
+		await expect.element(page.getByRole('alert')).not.toBeInTheDocument();
+
+		// The next load gets the boards, and is shown.
+		answerApi();
+		await vi.advanceTimersByTimeAsync(30_000);
+		await expect.element(page.getByText(updatedAt('23:51:00'))).toBeInTheDocument();
+	});
+
+	it('loads none once the page is gone', async () => {
+		vi.useFakeTimers();
+		vi.setSystemTime(START);
+		answerApi();
+		const screen = await openStopPage('Brama Portowa');
+		await expect.element(departures()).toBeInTheDocument();
+		expect(boardRequests()).toBe(POSTS.length);
+
+		await screen.unmount();
+		await vi.advanceTimersByTimeAsync(60_000);
+
+		expect(boardRequests()).toBe(POSTS.length);
+	});
+});
 
 describe('stop page', () => {
 	it('says the departures load until the stops are loaded', async () => {

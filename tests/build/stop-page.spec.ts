@@ -106,6 +106,17 @@ describe('stop page in the built app', () => {
 				expect(
 					(await visit.getByRole('status').allTextContents()).map((text) => text.trim())
 				).toEqual([english.stop_departures_partial]);
+
+				// The page says when it loaded them: "Updated 23:50:00", a clock time in Warsaw.
+				const updated = visit.locator('p.updated');
+				await updated.waitFor();
+				const line = (await updated.textContent())?.replace(/\s+/g, ' ').trim() ?? '';
+				expect(line).toMatch(
+					new RegExp(`^${english.stop_departures_updated} \\d\\d:\\d\\d:\\d\\d$`)
+				);
+				expect(await updated.locator('time').getAttribute('datetime')).toMatch(
+					/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d/
+				);
 			} finally {
 				await browser.close();
 			}

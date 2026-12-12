@@ -3,8 +3,8 @@
 	import { resolve } from '$app/paths';
 	import { m } from '#lib/paraglide/messages.js';
 	import { get } from '../../lib/zditm/client';
-	import { departureTime } from '../../lib/zditm/departure-time';
-	import { loadStopDepartures, type StopDeparture } from '../../lib/zditm/stop-board';
+	import { clockTime, departureTime } from '../../lib/zditm/departure-time';
+	import { loadStopDepartures, REFRESH_MS, type StopDeparture } from '../../lib/zditm/stop-board';
 	import { groupStops } from '../../lib/zditm/stops';
 	import type { StopPost } from '../../lib/zditm/types';
 
@@ -12,51 +12,111 @@
 	 * Where the page stands. The page is prerendered, on a URL that names no stop, so it starts
 	 * as loading and reads the URL in the browser.
 	 */
-	let status: 'loading' | 'unknown' | 'failed' | 'ready' = $state('loading');
+	let status = $state<'loading' | 'unknown' | 'failed' | 'ready'>('loading');
 	let name = $state('');
 	/** One row: a departure and what the board shows for its time. */
 	let rows: (StopDeparture & { time: string })[] = $state([]);
 	/** How many of the stop's posts did not load. */
 	let failedPosts = $state(0);
+	/** When the departures shown were loaded. */
+	let updated = $state(new Date());
 
-	// In onMount, so the name is read from the URL and the API is asked in the browser once the
-	// page is open, not at build time.
-	onMount(async () => {
-		name = new URL(window.location.href).searchParams.get('name') ?? '';
-		if (!name) {
-			status = 'unknown';
-			return;
-		}
-
-		let posts: StopPost[];
-		try {
-			posts = await get<StopPost[]>('/stops');
-		} catch {
-			status = 'failed';
-			return;
-		}
-
-		const stop = groupStops(posts).find((candidate) => candidate.name === name);
-		if (!stop) {
-			status = 'unknown';
-			return;
-		}
-
-		const board = await loadStopDepartures(stop.numbers);
-		if (board.departures.length === 0 && board.failedPosts === stop.numbers.length) {
-			status = 'failed';
-			return;
-		}
+	/**
+	 * Loads the boards of the stop's posts and shows them, with the time they were loaded. When
+	 * not one board loads, what was shown stays as it was, with its time: the page then does not
+	 * say that departures of a moment ago are of now. Says whether something was shown.
+	 */
+	async function showBoard(numbers: readonly string[]): Promise<boolean> {
+		const board = await loadStopDepartures(numbers);
+		if (board.failedPosts === numbers.length) return false;
 
 		// One clock reading for the whole board, so the rows are as the board showed them at one
-		// moment.
+		// moment, and for the time it says.
 		const now = new Date();
 		rows = board.departures.map((row) => ({
 			...row,
 			time: departureTime(row.departure, now).text
 		}));
 		failedPosts = board.failedPosts;
-		status = 'ready';
+		updated = now;
+		return true;
+	}
+
+	onMount(() => {
+		// The name is read from the URL and the API is asked in the browser once the page is
+		// open, not at build time.
+		let timer: ReturnType<typeof setInterval> | undefined;
+		/** Whether a load is on its way: then a refresh asked for is that one. */
+		let loading = false;
+		let gone = false;
+
+		async function refresh() {
+			if (loading) return;
+			loading = true;
+			try {
+				await showBoard(numbers);
+			} finally {
+				loading = false;
+			}
+		}
+		const stopRefreshing = () => {
+			clearInterval(timer);
+			timer = undefined;
+		};
+		const startRefreshing = () => {
+			if (gone || timer !== undefined) return;
+			timer = setInterval(() => void refresh(), REFRESH_MS);
+		};
+		// Hidden: the timer stops, as nobody looks. Visible again: one load at once, as the
+		// departures may be old by now, and the timer starts again.
+		const onVisibilityChange = () => {
+			stopRefreshing();
+			if (document.visibilityState === 'hidden') return;
+			void refresh();
+			startRefreshing();
+		};
+
+		let numbers: readonly string[] = [];
+		void (async () => {
+			name = new URL(window.location.href).searchParams.get('name') ?? '';
+			if (!name) {
+				status = 'unknown';
+				return;
+			}
+
+			let posts: StopPost[];
+			try {
+				posts = await get<StopPost[]>('/stops');
+			} catch {
+				status = 'failed';
+				return;
+			}
+
+			const stop = groupStops(posts).find((candidate) => candidate.name === name);
+			if (!stop) {
+				status = 'unknown';
+				return;
+			}
+
+			numbers = stop.numbers;
+			const shown = await showBoard(numbers);
+			if (!shown) {
+				status = 'failed';
+				return;
+			}
+			status = 'ready';
+
+			if (gone) return;
+			document.addEventListener('visibilitychange', onVisibilityChange);
+			// A page opened in a background tab waits to be seen to load again.
+			if (document.visibilityState !== 'hidden') startRefreshing();
+		})();
+
+		return () => {
+			gone = true;
+			stopRefreshing();
+			document.removeEventListener('visibilitychange', onVisibilityChange);
+		};
 	});
 </script>
 
@@ -90,6 +150,11 @@
 	{#if failedPosts > 0}
 		<p role="status">{m.stop_departures_partial()}</p>
 	{/if}
+	<!-- Not a live region: it changes every half a minute, and nobody needs it read out. -->
+	<p class="updated">
+		{m.stop_departures_updated()}
+		<time datetime={updated.toISOString()}>{clockTime(updated)}</time>
+	</p>
 {/if}
 
 <style>
@@ -113,5 +178,9 @@
 	.time {
 		font-variant-numeric: tabular-nums;
 		text-align: right;
+	}
+
+	.updated time {
+		font-variant-numeric: tabular-nums;
 	}
 </style>
