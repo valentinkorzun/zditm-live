@@ -1,8 +1,9 @@
 ## 0. Owner decisions (before any code)
 
-- [ ] 0.1 Owner confirms design 3 (two fix attempts per PR), 4 (out of attempts: PR stays open,
+- [x] 0.1 Owner confirms design 3 (two fix attempts per PR), 4 (out of attempts: PR stays open,
   label `agent-needs-owner`) and 7 (the fixer may change any agent path); update spec and design if
-  an answer differs
+  an answer differs. Confirmed by the owner on 2026-12-12: all three as designed; "any agent path"
+  means `ALLOWED_PATHS` only, so never `.claude/` (skills), `.github/`, `package.json` or `AGENTS.md`
 
 ## 1. PR fixer workflow (dispatch only; the gate does not call it yet)
 
