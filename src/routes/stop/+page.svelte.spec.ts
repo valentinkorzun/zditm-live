@@ -493,4 +493,31 @@ describe('favourite stops', () => {
 
 		expect(storedFavourites()).toBe('["Brama Portowa"]');
 	});
+
+	it('lists on the home page a stop that is stored more than once only once', async () => {
+		localStorage.setItem(FAVOURITES_KEY, '["Brama Portowa","Bałtycka","Brama Portowa",""]');
+		await render(HomePage);
+		// The stops are loaded: the home page is up.
+		await expect.element(page.getByRole('status')).not.toBeInTheDocument();
+
+		expect(favouriteLinks()).toEqual([
+			['Brama Portowa', '/stop?name=Brama%20Portowa'],
+			['Bałtycka', '/stop?name=Ba%C5%82tycka']
+		]);
+	});
+
+	it('stores the stop once when another tab marked it before this page marks it', async () => {
+		answerApi();
+		await openStopPage('Brama Portowa');
+		await expect.element(departures()).toBeInTheDocument();
+		await expect.element(favouriteButton()).toHaveAttribute('aria-pressed', 'false');
+
+		// Another tab marked the same stop after this page was opened.
+		localStorage.setItem(FAVOURITES_KEY, '["Bałtycka","Brama Portowa"]');
+
+		await favouriteButton().click();
+		await expect.element(favouriteButton()).toHaveAttribute('aria-pressed', 'true');
+
+		expect(storedFavourites()).toBe('["Bałtycka","Brama Portowa"]');
+	});
 });

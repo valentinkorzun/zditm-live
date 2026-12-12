@@ -27,4 +27,19 @@ describe('the stored favourite stops', () => {
 			'Brama Portowa'
 		]);
 	});
+
+	it('list a name that is stored more than once only once, where it is stored first', () => {
+		expect(parseFavourites('["Brama Portowa","Bałtycka","Brama Portowa","Bałtycka"]')).toEqual([
+			'Brama Portowa',
+			'Bałtycka'
+		]);
+	});
+
+	it('keep no empty name', () => {
+		expect(parseFavourites('["","Brama Portowa","","Bałtycka"]')).toEqual([
+			'Brama Portowa',
+			'Bałtycka'
+		]);
+		expect(parseFavourites('[""]')).toEqual([]);
+	});
 });

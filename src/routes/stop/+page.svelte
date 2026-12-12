@@ -26,14 +26,19 @@
 
 	/**
 	 * Marks the stop as a favourite, or unmarks it. What is stored is read as it stands, so a
-	 * stop marked in another tab is not lost.
+	 * stop marked in another tab is not lost. A stop that another tab marked already stays as it
+	 * is stored: it is not stored twice.
 	 */
 	function toggleFavourite() {
 		const stored = readFavourites(localStorage);
-		writeFavourites(
-			localStorage,
-			favourite ? stored.filter((other) => other !== name) : [...stored, name]
-		);
+		if (favourite) {
+			writeFavourites(
+				localStorage,
+				stored.filter((other) => other !== name)
+			);
+		} else if (!stored.includes(name)) {
+			writeFavourites(localStorage, [...stored, name]);
+		}
 		favourite = !favourite;
 	}
 
