@@ -875,10 +875,17 @@ describe('gatherFacts: the PR fixer (change pr-fixer, design 3, 4 and 11)', () =
 
 	test("the fixer's no fix for this head: the answer with its cause, nothing pending", () => {
 		const r = fixRaw({
-			comments: [request(FULL, '2026-12-11T11:30:00Z'), answer('no fix', FULL, '2026-12-11T11:45:00Z')]
+			comments: [
+				request(FULL, '2026-12-11T11:30:00Z'),
+				answer('no fix', FULL, '2026-12-11T11:45:00Z')
+			]
 		});
 		const { facts } = factsOf(r);
-		expect(facts.fixAnswer).toEqual({ outcome: 'no-fix', head: FULL, cause: 'it changes the purpose' });
+		expect(facts.fixAnswer).toEqual({
+			outcome: 'no-fix',
+			head: FULL,
+			cause: 'it changes the purpose'
+		});
 		expect(facts.fixPending).toBe(false);
 	});
 
@@ -909,7 +916,9 @@ describe('gatherFacts: the PR fixer (change pr-fixer, design 3, 4 and 11)', () =
 	});
 
 	test('the label agent-needs-owner: the owner has the PR', () => {
-		const r = fixRaw({ pr: { ...fixRaw().pr, labels: [{ name: 'agent' }, { name: 'agent-needs-owner' }] } });
+		const r = fixRaw({
+			pr: { ...fixRaw().pr, labels: [{ name: 'agent' }, { name: 'agent-needs-owner' }] }
+		});
 		expect(factsOf(r).facts.ownerHold).toBe(true);
 	});
 
@@ -942,8 +951,8 @@ describe('gatherFacts: the PR fixer (change pr-fixer, design 3, 4 and 11)', () =
 	});
 
 	test('two fixer runs that died within minutes: the fixer is refused for an hour', () => {
-		const fast = (id: number, end: string) =>
-			fixerRun(FULL, { id, conclusion: 'failure', ...reviewerRun(end, 2) });
+		// reviewerRun gives a failed run of 2 minutes ending at `end`
+		const fast = (id: number, end: string) => fixerRun(FULL, { id, ...reviewerRun(end, 2) });
 		const r = fixRaw({
 			fixerRuns: [fast(31, '2026-12-11T11:50:00Z'), fast(32, '2026-12-11T11:40:00Z')]
 		});
