@@ -4,7 +4,16 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, test } from 'vitest';
-import { parseQuota, QUOTA_LIMITS, resetTime, type QuotaWorkflow } from './quota.ts';
+import {
+	goOnLine,
+	limitTypes,
+	parseQuota,
+	QUOTA_LIMITS,
+	resetTime,
+	skipNotice,
+	unknownLimitWarning,
+	type QuotaWorkflow
+} from './quota.ts';
 import { reviewerRunName } from './facts.ts';
 import { forbiddenFiles } from './paths.ts';
 import { MAX_CHANGED, MAX_RULES } from './learned.ts';
@@ -283,14 +292,19 @@ describe('the z.ai quota step (change zai-quota-gate, decisions 1 to 3)', () => 
 			'%s on %s',
 			(file, fixture) => {
 				const limit = QUOTA_LIMITS[file.replace(/\.md$/, '') as QuotaWorkflow];
-				const quota = parseQuota(readFileSync(new URL(fixture, fixtureDir), 'utf8'));
+				const answer = readFileSync(new URL(fixture, fixtureDir), 'utf8');
+				const quota = parseQuota(answer);
 				const skip = quota !== null && quota.percent >= limit;
 				const result = run(file, fixture);
 				expect(result.status, result.stderr).toBe(skip ? 1 : 0);
+				if (quota === null) {
+					// fail-open stays (decision 3), but loudly: a run summary warning names the types
+					expect(result.stdout).toContain(unknownLimitWarning(limitTypes(answer)));
+				} else if (!skip) {
+					expect(result.stdout).toContain(goOnLine(quota, limit));
+				}
 				if (skip && quota) {
-					expect(result.stdout).toContain(
-						`::notice title=z.ai quota::5-hour quota ${quota.percent}% used, this agent stops at ${limit}%; resets at ${resetTime(quota)} UTC; run skipped`
-					);
+					expect(result.stdout).toContain(skipNotice(quota, limit));
 					// the gate reads this notice back from the run's annotations (design decision 4)
 					const message = result.stdout.split('::notice title=z.ai quota::')[1].trim();
 					const read = resetFromNotice([{ title: 'z.ai quota', message }], quota.resetAt);

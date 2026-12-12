@@ -2,17 +2,25 @@
 
 ### Requirement: An agent starts only while the quota can carry it
 
-Every agentic workflow that runs on z.ai SHALL read the account's 5-hour quota before its agent job
-and SHALL skip the run when the used share is at or above that workflow's limit: issue-worker 80,
-PR reviewer 90, CI doctor 70, agent-coach 60. A skipped run SHALL say so in a notice with the used
-share, the limit and the UTC reset time. When the quota cannot be read, or the answer holds no
-token limit, the run SHALL go on. The z.ai key SHALL reach the check only through an environment
-variable.
+Every agentic workflow that runs on z.ai SHALL read the account's quota before its agent job and
+SHALL skip the run when the used share of its fullest limit is at or above that workflow's limit:
+issue-worker 80, PR reviewer 90, CI doctor 70, agent-coach 60. The quota limits are the answer's
+entries of type `CREDIT_LIMIT` or `TOKENS_LIMIT` (z.ai renamed the type by 2026-12-12; the answer
+holds a 5-hour and a weekly limit without saying which is which). A skipped run SHALL say so in a
+notice with the used share, the number of limits read, the limit and the UTC reset time. When the
+quota cannot be read, or the answer holds no limit of a known type, the run SHALL go on and SHALL
+show a warning that names the limit types the answer held (types only). The z.ai key SHALL reach
+the check only through an environment variable.
 
 #### Scenario: The quota is used up to the worker's limit
 
-- **WHEN** the issue-worker starts and z.ai reports 80% of the 5-hour quota used
+- **WHEN** the issue-worker starts and z.ai reports 80% of its fullest quota limit used
 - **THEN** no agent job runs, and the run shows a notice with 80%, the limit 80% and the reset time
+
+#### Scenario: z.ai answers the newer limit type
+
+- **WHEN** the answer holds two `CREDIT_LIMIT` entries, 0% and 59% used, and no `TOKENS_LIMIT`
+- **THEN** the check reads 59% from the fuller one, and the issue-worker (limit 80) runs
 
 #### Scenario: The reviewer still runs where the worker would not
 
@@ -21,8 +29,9 @@ variable.
 
 #### Scenario: z.ai does not answer
 
-- **WHEN** the quota request fails or its answer has no token limit
-- **THEN** the run goes on as if there were no check
+- **WHEN** the quota request fails or its answer has no limit of a known type
+- **THEN** the run goes on as if there were no check, with a warning that names the limit types the
+  answer held, so a format change shows in the run summary
 
 #### Scenario: Both pre-activation checks must pass
 
