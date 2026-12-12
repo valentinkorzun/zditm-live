@@ -3,6 +3,7 @@ import { resolve } from 'node:path';
 import { chromium, type BrowserContext, type Page } from 'playwright';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { preview, type PreviewServer } from 'vite';
+import { answerZditmApiFromFixtures } from './zditm-api';
 
 // The language switcher as a user gets it in the built app. `vite preview` serves build/ the way
 // a static host does, and Chromium opens it: choosing a language switches the page to it, and the
@@ -117,6 +118,8 @@ describe('language switcher in the built app', () => {
 			try {
 				// The browser prefers a language the app does not ship, so the visit starts in English.
 				const context = await browser.newContext({ locale: 'de-DE' });
+				// The home page asks the API for its stops when the app starts: answer from a fixture.
+				await answerZditmApiFromFixtures(context);
 				await slowAppScripts(context);
 				const firstVisit = await context.newPage();
 				await firstVisit.goto(origin);
@@ -151,6 +154,7 @@ describe('language switcher in the built app', () => {
 			try {
 				// The browser prefers a language the app does not ship, so the visit starts in English.
 				const context = await browser.newContext({ locale: 'de-DE' });
+				await answerZditmApiFromFixtures(context);
 				const letTheAppStart = await holdAppScripts(context);
 				const visit = await context.newPage();
 				await visit.goto(origin);
@@ -185,6 +189,7 @@ describe('language switcher in the built app', () => {
 			const browser = await chromium.launch();
 			try {
 				const context = await browser.newContext({ locale: 'uk-UA' });
+				await answerZditmApiFromFixtures(context);
 				const firstVisit = await context.newPage();
 				await firstVisit.goto(origin);
 
