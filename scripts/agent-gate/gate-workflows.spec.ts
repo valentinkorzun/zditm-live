@@ -41,7 +41,8 @@ function runWithFakes(script: string, env: Record<string, string>, ghOutput = ''
 		chmodSync(file, 0o755);
 	}
 	const res = spawnSync('bash', ['-c', script], {
-		env: { ...process.env, ...env, PATH: `${dir}:${process.env.PATH}` },
+		// FORCE_COLOR=1: the agent sandbox sets it, and node then colours a logged number (issue #50 run)
+		env: { ...process.env, FORCE_COLOR: '1', ...env, PATH: `${dir}:${process.env.PATH}` },
 		encoding: 'utf8'
 	});
 	return { status: res.status, out: res.stdout + res.stderr, calls: readFileSync(log, 'utf8') };

@@ -44,7 +44,7 @@ jobs:
           seconds=$(node -e '
             const at = Date.parse(process.env.AT);
             if (Number.isNaN(at)) process.exit(1);
-            console.log(Math.max(0, Math.min(21000, Math.ceil((at - Date.now()) / 1000))));
+            process.stdout.write(String(Math.max(0, Math.min(21000, Math.ceil((at - Date.now()) / 1000)))));
           ')
           echo "Sleeping ${seconds} s, until $AT or at most 5 h 50 min."
           sleep "$seconds"
