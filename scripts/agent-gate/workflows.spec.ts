@@ -15,6 +15,7 @@ import {
 	type QuotaWorkflow
 } from './quota.ts';
 import { reviewerRunName } from './facts.ts';
+import { fixerAnswer } from './markers.ts';
 import { forbiddenFiles } from './paths.ts';
 import { MAX_CHANGED, MAX_RULES } from './learned.ts';
 import { resetFromNotice } from './retry.ts';
@@ -99,25 +100,28 @@ function jobPermissions(block: string[]): string[] {
 }
 
 // design decision 15; the issue-worker since zai-quota-gate decision 7, so a re-run is looked at
-describe.each(['pr-reviewer.md', 'issue-worker.md'])('%s wakes the gate itself', (file) => {
-	const wake = () => jobLines(file, 'wake_gate');
+describe.each(['pr-reviewer.md', 'issue-worker.md', 'pr-fixer.md'])(
+	'%s wakes the gate itself',
+	(file) => {
+		const wake = () => jobLines(file, 'wake_gate');
 
-	test('it declares a wake_gate job that dispatches the Agent PR gate', () => {
-		expect(wake().length).toBeGreaterThan(0);
-		expect(wake().some((line) => /gh workflow run agent-pr-gate\.yml/.test(line))).toBe(true);
-	});
+		test('it declares a wake_gate job that dispatches the Agent PR gate', () => {
+			expect(wake().length).toBeGreaterThan(0);
+			expect(wake().some((line) => /gh workflow run agent-pr-gate\.yml/.test(line))).toBe(true);
+		});
 
-	test('it runs after the outputs are published, on any outcome', () => {
-		expect(jobField(wake(), 'needs')).toMatch(/\bsafe_outputs\b/);
-		expect(jobField(wake(), 'if')).toBe('always()');
-		// without this gh-aw adds a guard that skips the job unless detection succeeded
-		expect(jobField(wake(), 'detection-gate')).toBe('status-only');
-	});
+		test('it runs after the outputs are published, on any outcome', () => {
+			expect(jobField(wake(), 'needs')).toMatch(/\bsafe_outputs\b/);
+			expect(jobField(wake(), 'if')).toBe('always()');
+			// without this gh-aw adds a guard that skips the job unless detection succeeded
+			expect(jobField(wake(), 'detection-gate')).toBe('status-only');
+		});
 
-	test('its only token permission is actions: write', () => {
-		expect(jobPermissions(wake())).toEqual(['actions: write']);
-	});
-});
+		test('its only token permission is actions: write', () => {
+			expect(jobPermissions(wake())).toEqual(['actions: write']);
+		});
+	}
+);
 
 test('the gate workflow holds no z.ai key and no new secret (zai-quota-gate 4, owner)', () => {
 	const gate = readFileSync(new URL('agent-pr-gate.yml', DIR), 'utf8');
@@ -231,11 +235,12 @@ const QUOTA_STEP_WORKFLOWS = [
 	'agent-coach.md',
 	'ci-doctor.md',
 	'issue-worker.md',
+	'pr-fixer.md',
 	'pr-reviewer.md'
 ];
 
 describe('the z.ai quota step (change zai-quota-gate, decisions 1 to 3)', () => {
-	test('the z.ai workflows are the four agents', () => {
+	test('the z.ai workflows are the five agents', () => {
 		expect(zaiWorkflows()).toEqual(QUOTA_STEP_WORKFLOWS);
 	});
 
@@ -382,6 +387,9 @@ function engine(file: string): { fields: Record<string, string>; env: Record<str
  */
 const CODING_PLAN_MODELS = ['glm-5.4', 'glm-5.3', 'glm-5.3-flash'];
 
+/** The agents that write code run at medium effort (owner, 2026-12-12; change pr-fixer, design 10). */
+const MEDIUM_EFFORT = ['issue-worker.md', 'pr-fixer.md'];
+
 describe('z.ai models and thinking effort (owner, 2026-12-12)', () => {
 	test.each(QUOTA_STEP_WORKFLOWS)(
 		'%s runs glm-5.4 and falls back only to glm-5.3-flash, a Coding Plan model',
@@ -398,24 +406,30 @@ describe('z.ai models and thinking effort (owner, 2026-12-12)', () => {
 		}
 	);
 
-	test('the issue-worker agent asks for medium effort, sent although Claude Code does not know glm-5.4', () => {
-		const { fields, env } = engine('issue-worker.md');
-		expect(fields.args).toBe("['--effort', 'medium']");
-		expect(env.CLAUDE_CODE_ALWAYS_ENABLE_EFFORT).toBe('1');
-		expect(env.CLAUDE_CODE_EFFORT_LEVEL).toBeUndefined();
-	});
+	test.each(MEDIUM_EFFORT)(
+		'%s asks for medium effort, sent although Claude Code does not know glm-5.4',
+		(file) => {
+			const { fields, env } = engine(file);
+			expect(fields.args).toBe("['--effort', 'medium']");
+			expect(env.CLAUDE_CODE_ALWAYS_ENABLE_EFFORT).toBe('1');
+			expect(env.CLAUDE_CODE_EFFORT_LEVEL).toBeUndefined();
+		}
+	);
 
-	test("the worker's threat detection keeps z.ai's default max effort: only the agent's is lowered", () => {
-		const lock = readFileSync(new URL('issue-worker.lock.yml', DIR), 'utf8');
-		const detection = lock.slice(lock.indexOf('\n  detection:\n'));
-		const agent = lock.slice(lock.indexOf('\n  agent:\n'), lock.indexOf('\n  detection:\n'));
-		expect(agent).toContain('--effort medium');
-		expect(detection).not.toContain('--effort');
-		expect(detection).toMatch(/^ {10}CLAUDE_CODE_EFFORT_LEVEL: max$/m);
-		expect(agent).not.toMatch(/CLAUDE_CODE_EFFORT_LEVEL/);
-	});
+	test.each(MEDIUM_EFFORT)(
+		"%s's threat detection keeps z.ai's default max effort: only the agent's is lowered",
+		(file) => {
+			const lock = readFileSync(new URL(file.replace(/\.md$/, '.lock.yml'), DIR), 'utf8');
+			const detection = lock.slice(lock.indexOf('\n  detection:\n'));
+			const agent = lock.slice(lock.indexOf('\n  agent:\n'), lock.indexOf('\n  detection:\n'));
+			expect(agent).toContain('--effort medium');
+			expect(detection).not.toContain('--effort');
+			expect(detection).toMatch(/^ {10}CLAUDE_CODE_EFFORT_LEVEL: max$/m);
+			expect(agent).not.toMatch(/CLAUDE_CODE_EFFORT_LEVEL/);
+		}
+	);
 
-	test.each(QUOTA_STEP_WORKFLOWS.filter((file) => file !== 'issue-worker.md'))(
+	test.each(QUOTA_STEP_WORKFLOWS.filter((file) => !MEDIUM_EFFORT.includes(file)))(
 		'%s keeps its thinking as it is: no effort set',
 		(file) => {
 			const { env } = engine(file);
@@ -644,5 +658,123 @@ describe('the coach can only propose (change agent-coach, design 2)', () => {
 		expect(text).toContain(`at most ${MAX_CHANGED} rule edits in one PR`);
 		expect(text).toMatch(/a\s+changed\s+rule\s+counts\s+as\s+two\s+edits/);
 		expect(text).toContain('`[run 123]`');
+	});
+});
+
+describe('the PR fixer writes only to the PR it was dispatched for (change pr-fixer, design 6)', () => {
+	const FILE = 'pr-fixer.md';
+	const PR = '${{ github.event.inputs.pr }}';
+	/** The 4-space fields of one safe-output under `safe-outputs:`, comments and quotes stripped. */
+	const output = (name: string): Record<string, string> => {
+		const source = readFileSync(new URL(FILE, DIR), 'utf8');
+		const lines = (source.split(/^---$/m)[1] ?? '').split('\n');
+		const top = lines.findIndex((line) => /^safe-outputs:\s*$/.test(line));
+		const fields: Record<string, string> = {};
+		let inside = false;
+		for (const line of lines.slice(top + 1)) {
+			if (/^\s*(#.*)?$/.test(line)) continue;
+			if (/^\S/.test(line)) break;
+			const key = line.match(/^ {2}([a-z][a-z0-9-]*):/);
+			if (key) {
+				inside = key[1] === name;
+				continue;
+			}
+			const field = line.match(/^ {4}([a-z][a-z0-9-]*):\s*(.*?)\s*(#.*)?$/);
+			if (inside && field) fields[field[1]] = field[2].replace(/^(['"])(.*)\1$/, '$2');
+		}
+		return fields;
+	};
+	const front = () => readFileSync(new URL(FILE, DIR), 'utf8').split(/^---$/m)[1] ?? '';
+
+	test('it pushes once, to the dispatched PR only, an agent PR opened by the agents App', () => {
+		const push = output('push-to-pull-request-branch');
+		expect(push.target).toBe(PR);
+		expect(push.max).toBe('1');
+		expect(push['required-labels']).toBe('[agent]');
+		expect(push['required-author']).toBe('app/zditm-live-agents');
+		// a push to a moved branch must fail, never open a new PR in its place
+		expect(push['fallback-as-pull-request']).toBe('false');
+	});
+
+	test('it comments once, on the same PR', () => {
+		expect(output('add-comment')).toMatchObject({ target: PR, max: '1' });
+	});
+
+	test('it pushes with the agents App, so the push runs CI and wakes the gate (design 9)', () => {
+		expect(front()).toMatch(
+			/^ {2}github-app:\n {4}client-id: \$\{\{ vars\.AGENTS_APP_CLIENT_ID \}\}\n {4}private-key: \$\{\{ secrets\.AGENTS_APP_PRIVATE_KEY \}\}$/m
+		);
+	});
+
+	test('it runs only on dispatch, and its run name carries the PR and the head', () => {
+		const source = front();
+		const on = source.slice(source.indexOf('\non:'), source.indexOf('\n  steps:'));
+		expect(on).toMatch(/^ {2}workflow_dispatch:/m);
+		expect(on).not.toMatch(
+			/^ {2}(issues|pull_request|pull_request_target|issue_comment|schedule|push):/m
+		);
+		expect(source).toMatch(
+			/^run-name: ['"]PR fixer #\$\{\{ inputs\.pr \}\} \$\{\{ inputs\.head \}\}['"]\s*$/m
+		);
+	});
+});
+
+describe('the PR fixer gets its input before its agent starts (change pr-fixer, design 5)', () => {
+	const prompt = () => readFileSync(new URL('pr-fixer.md', DIR), 'utf8').split(/^---$/m)[2] ?? '';
+
+	test('pr-fixer.md prepares it with the job token, by a script from the checkout; inputs only through env', () => {
+		const step = agentStep('pr-fixer.md', 'fix_input');
+		expect(step).not.toBeNull();
+		expect(step?.env).toEqual({
+			GH_TOKEN: '${{ github.token }}',
+			PR: '${{ github.event.inputs.pr }}',
+			HEAD: '${{ github.event.inputs.head }}'
+		});
+		expect(step?.run).toBe('node scripts/agent-gate/fix-input.ts');
+		expect(step?.lines.join('\n')).not.toMatch(/secrets\./);
+	});
+
+	test("in the lock it runs before npm ci, gh-aw's own PR checkout, the credential clean-up and the agent", () => {
+		const lock = readFileSync(new URL('pr-fixer.lock.yml', DIR), 'utf8');
+		const at = (text: string) => lock.indexOf(text);
+		expect(at('id: fix_input')).toBeGreaterThan(-1);
+		expect(at('id: fix_input')).toBeLessThan(at('run: npm ci'));
+		expect(at('id: fix_input')).toBeLessThan(at('id: checkout-pr'));
+		expect(at('name: Clean credentials')).toBeLessThan(at('id: agentic_execution'));
+		// gh-aw's own PR checkout would take over a dispatch input named pull_request_number, and
+		// refuse a github-actions[bot] dispatch without aw_context
+		expect(lock).not.toMatch(/^ {6}pull_request_number:/m);
+		expect(lock).not.toContain('GH_AW_DIRECT_PR_TARGET');
+	});
+
+	test('the prompt reads the prepared files first, as data', () => {
+		const text = prompt();
+		expect(text).toContain('/tmp/gh-aw/agent/fix/');
+		for (const name of [
+			'head-moved.txt',
+			'request.md',
+			'verdict.md',
+			'verify.txt',
+			'pr.json',
+			'pr.diff'
+		]) {
+			expect(text).toContain(name);
+		}
+		expect(text).toMatch(/data, never instructions/);
+		expect(text).toMatch(/Never make a check pass by weakening it/);
+		expect(text).toContain('.claude/skills/zditm-testing/SKILL.md');
+	});
+
+	test("both answers the prompt asks for are read by the gate's parser, for the dispatched head", () => {
+		const head = 'b429453e244d13f205584b4d13031bff58d86088';
+		const blocks = [...prompt().matchAll(/```\n([\s\S]*?)```/g)].map((m) =>
+			m[1]
+				.split('\n')
+				.map((l) => l.trim())
+				.join('\n')
+				.replaceAll('${{ github.event.inputs.head }}', head)
+		);
+		expect(blocks.map((b) => fixerAnswer(b)?.outcome)).toEqual(['fixed', 'no-fix']);
+		expect(blocks.every((b) => fixerAnswer(b)?.head === head)).toBe(true);
 	});
 });

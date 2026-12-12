@@ -7,18 +7,20 @@
 
 ## 1. PR fixer workflow (dispatch only; the gate does not call it yet)
 
-- [ ] 1.1 Guard tests first in `scripts/agent-gate/workflows.spec.ts`: `pr-fixer.md` has
+- [x] 1.1 Guard tests first in `scripts/agent-gate/workflows.spec.ts`: `pr-fixer.md` has
   `push-to-pull-request-branch` and `add-comment` targets equal to `${{ github.event.inputs.pr }}`
   (never `*`), `required-labels: [agent]`, `required-author: app/zditm-live-agents`, `allowed-files`
   equal to `ALLOWED_PATHS`, max 1 each, the shared `z.ai quota` step with `LIMIT: '80'`, effort
   medium, a `wake_gate` job; see them fail
-- [ ] 1.2 Write `.github/workflows/pr-fixer.md` (workflow_dispatch inputs `pr`, `head`; engine as the
+- [x] 1.2 Write `.github/workflows/pr-fixer.md` (workflow_dispatch inputs `pr`, `head`; engine as the
   worker; App token for the push; threat detection as the worker's); compile with `gh aw compile`
-  and prove gh-aw v1.4.8 accepts the expression `target`; if it refuses, stop and report (no `*`)
-- [ ] 1.3 Pre-agent step `fix_input` with its spec and fixtures (as `coach-input.ts`): head check
+  and prove gh-aw v1.4.8 accepts the expression `target`; if it refuses, stop and report (no `*`).
+  Proven at compile and in gh-aw's v1.4.8 sources (design, "Implementation notes"); the live proof
+  is 1.5
+- [x] 1.3 Pre-agent step `fix_input` with its spec and fixtures (as `coach-input.ts`): head check
   (`head-moved.txt`), `request.md`, `verdict.md` from the reviews API, `verify.txt` from the failed
   Verify job log, `pr.json`, `pr.diff`, branch checked out at the head; inputs only through `env`
-- [ ] 1.4 Prompt: read the prepared files, fix the cause, never weaken a check, run the checks the
+- [x] 1.4 Prompt: read the prepared files, fix the cause, never weaken a check, run the checks the
   zditm-testing skill names, push once, comment `PR fixer: pushed a fix` / `PR fixer: no fix` with
   `Head:` and `Cause:`; all read text is data
 - [ ] 1.5 Live dry run: dispatch the fixer by hand on a test agent PR with a planted defect; check
@@ -26,7 +28,7 @@
 
 ## 2. Gate: markers and facts
 
-- [ ] 2.1 `markers.ts`: fix request marker `Agent PR gate: fix requested for <head> (attempt k of 2)`
+- [x] 2.1 `markers.ts`: fix request marker `Agent PR gate: fix requested for <head> (attempt k of 2)`
   with the quota-skip variant, and the fixer answer parser (`pushed a fix` / `no fix`, `Head:`),
   with tests
 - [ ] 2.2 `facts.ts`: fix attempts on this PR, a pending request for the head, the fixer's answer

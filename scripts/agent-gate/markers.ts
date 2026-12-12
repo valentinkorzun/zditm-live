@@ -43,3 +43,68 @@ export function coachWaits(head: string, reason: string): string {
 export function isCoachWaits(body: string, head: string): boolean {
 	return body.startsWith(`${COACH_WAITS} ${head} waits for the owner.`);
 }
+
+/** Fix requests per agent PR, over all its heads, before the gate hands it to the owner (pr-fixer 3). */
+export const MAX_FIX_ATTEMPTS = 2;
+
+const FIX_REQUESTED = 'Agent PR gate: fix requested for';
+
+/**
+ * The gate's fix request for `head` (change pr-fixer, design 3): the attempt number, then the
+ * reason. `afterSkip`: the previous fixer run was skipped by the z.ai quota and not counted, so the
+ * attempt number repeats (as the reviewer's `afterSkip`). fix-input.ts hands the comment to the
+ * fixer as its `request.md`.
+ */
+export function fixRequested(
+	head: string,
+	attempt: number,
+	reason: string,
+	afterSkip = false
+): string {
+	const note = afterSkip ? '; the previous run was skipped by the z.ai quota' : '';
+	return `${FIX_REQUESTED} ${head} (attempt ${attempt} of ${MAX_FIX_ATTEMPTS}${note})\n\n${reason}`;
+}
+
+/** A fix request for `head`, or for any head when `head` is not given. */
+export function isFixRequested(body: string, head?: string): boolean {
+	return body.startsWith(head === undefined ? `${FIX_REQUESTED} ` : `${FIX_REQUESTED} ${head} (`);
+}
+
+/** The label that hands an agent PR to the owner; the gate leaves a labelled PR alone (pr-fixer 4). */
+export const NEEDS_OWNER_LABEL = 'agent-needs-owner';
+
+const HANDED = 'Agent PR gate: handed to the owner at';
+
+/** The note on a PR the gate stops working on: the reason and the heads it asked fixes for. */
+export function handedToOwner(head: string, reason: string, fixHeads: readonly string[]): string {
+	const attempts = fixHeads.length > 0 ? fixHeads.join(', ') : 'none';
+	return `${HANDED} ${head}. ${reason}\n\nFix attempts: ${attempts}. The gate leaves this PR alone while it has the label ${NEEDS_OWNER_LABEL}.`;
+}
+
+export function isHandedToOwner(body: string, head: string): boolean {
+	return body.startsWith(`${HANDED} ${head}. `);
+}
+
+/** What the PR fixer answered for one head (pr-fixer.md: `PR fixer: …`, then `Head:` and `Cause:`). */
+export type FixerAnswer = { outcome: 'fixed' | 'no-fix'; head: string; cause: string };
+
+/**
+ * The fixer's answer in a PR comment, or null when the comment is not one: its first line is
+ * `PR fixer: pushed a fix` or `PR fixer: no fix`, and a `Head:` line names a full commit SHA.
+ * gh-aw's footer below the answer is ignored. Only comments by the agents' App count (facts.ts).
+ */
+export function fixerAnswer(body: string | null): FixerAnswer | null {
+	const lines = (body ?? '').replace(/\r\n?/g, '\n').split('\n');
+	const first = lines[0]?.trim();
+	const outcome =
+		first === 'PR fixer: pushed a fix' ? 'fixed' : first === 'PR fixer: no fix' ? 'no-fix' : null;
+	if (outcome === null) return null;
+	const field = (name: string) =>
+		lines
+			.find((l) => l.startsWith(`${name}:`))
+			?.slice(name.length + 1)
+			.trim() ?? '';
+	const head = field('Head');
+	if (!/^[0-9a-f]{40}$/.test(head)) return null;
+	return { outcome, head, cause: field('Cause') };
+}

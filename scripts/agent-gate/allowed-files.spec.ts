@@ -30,3 +30,7 @@ test('the issue-worker may create PRs only on the paths the gate allows', () => 
 test('the coach may create PRs only on the coach paths (change agent-coach, design 2 and 5)', () => {
 	expect(allowedFiles('agent-coach.md')).toEqual([...COACH_PATHS]);
 });
+
+test('the PR fixer may push only on the paths the gate allows (change pr-fixer, design 7)', () => {
+	expect(allowedFiles('pr-fixer.md')).toEqual([...ALLOWED_PATHS]);
+});

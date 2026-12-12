@@ -137,6 +137,37 @@ the reviewer (`retry.ts`).
   reading. A task re-checks this before the switch.
 - [Expression target not accepted by gh-aw] → first task proves it; no `*` fallback.
 
+## Implementation notes (2026-12-12)
+
+Read in gh-aw v1.4.8's schema (in the CLI binary) and its runtime sources at tag v1.4.8
+(`actions/setup/js/`):
+
+- **Expression target (task 1.2).** The schema types `push-to-pull-request-branch.target` as
+  string or integer with no enum, and `gh aw compile` accepts `${{ github.event.inputs.pr }}`. The
+  lock passes it inside the handler's JSON env, which Actions fills in before the step runs, as for
+  the reviewer's verdict target. In `push_to_pull_request_branch.cjs` an explicit target is the
+  only source of the PR number (`parsePositiveInteger(target)`); the PR number the model names is
+  read only for `target: "*"`. `add-comment` goes through `resolveTarget`, whose
+  `assertTargetAuthorizationInvariant` fails with `ERR_TARGET_AUTHORIZATION` when a resolved number
+  differs from the configured one. The live proof is task 1.5.
+- **Input names.** gh-aw's own "Checkout PR branch" step takes a dispatch input named
+  `pull_request_number` (or `aw_context`) and, for a dispatch by `github-actions[bot]`, refuses the
+  run without an `aw_context` command or label. The inputs stay `pr` and `head`, so that step
+  skips, and `fix_input` checks the branch out itself.
+- **Push base.** Without gh-aw's checkout, the patch is built against
+  `refs/remotes/origin/<branch>`; `fix_input` fetches the branch into exactly that ref (and
+  `origin/main`, unshallowed), with the job token as a one-command header, never in `.git/config`.
+- **Unsigned pushes (decision 8).** `signed-commits` defaults to true: pushes go through GitHub's
+  `createCommitOnBranch`, which turns a merge into one plain commit, so `main` would still not be an
+  ancestor and the conflict would stay. With `signed-commits: false` the merge stays a merge, and
+  gh-aw validates `allowed-files` against `main`'s tip as the trusted base, so only the fixer's own
+  changes are checked. `main` requires no signed commits and has no rulesets (read 2026-12-12).
+- **Comment, then dispatch.** `request-fix` posts the marker before it dispatches, because the
+  fixer's input step reads the request from the PR. A dispatch that fails after the comment leaves
+  a request with no run; it counts as spent after an hour (decision 11).
+- **Branch protection check.** gh-aw's pre-push check reads the branch with `contents` access
+  (a 403 is a warning) and refuses the default branch outright.
+
 ## Migration Plan
 
 Ship the fixer workflow first (dispatch only, nothing calls it), prove the target and a dry run on
