@@ -184,7 +184,8 @@ describe('gatherFacts', () => {
 				ownerNotified: false,
 				quotaHold: '',
 				coach: false,
-				learnedProblem: ''
+				learnedProblem: '',
+				inlangProblem: ''
 			}
 		});
 	});
@@ -804,6 +805,41 @@ describe('gatherFacts: a coach PR is proven by its footer and its run (agent-coa
 			});
 			expect(factsOf(r).facts.learnedProblem).toBe('');
 		});
+	});
+});
+
+describe('gatherFacts: the inlang settings at the head (change close-h1-h2, H2)', () => {
+	const clean = '{ "baseLocale": "en", "locales": ["en", "pl", "uk", "de"] }';
+	const remote = '{ "baseLocale": "en", "modules": ["https://cdn.jsdelivr.net/npm/x/index.js"] }';
+	const changes = (inlangSettings?: string | null) =>
+		raw({
+			files: [{ filename: 'project.inlang/settings.json' }, { filename: 'messages/de.json' }],
+			...(inlangSettings === undefined ? {} : { inlangSettings })
+		});
+
+	test('a PR that adds a locale: no problem', () => {
+		expect(factsOf(changes(clean)).facts.inlangProblem).toBe('');
+	});
+
+	test('a PR that adds a module: the reason', () => {
+		expect(factsOf(changes(remote)).facts.inlangProblem).toMatch(/"modules" key/);
+	});
+
+	test('the file not read: a reason, never a pass', () => {
+		expect(factsOf(changes()).facts.inlangProblem).toMatch(/could not be read/);
+	});
+
+	test('the file deleted, or renamed away, on the head: a reason', () => {
+		expect(factsOf(changes(null)).facts.inlangProblem).toMatch(/deletes/);
+		const renamed = raw({
+			files: [{ filename: 'src/x.json', previous_filename: 'project.inlang/settings.json' }],
+			inlangSettings: null
+		});
+		expect(factsOf(renamed).facts.inlangProblem).toMatch(/deletes/);
+	});
+
+	test('a PR that leaves the file alone: not checked', () => {
+		expect(factsOf(raw({ inlangSettings: remote })).facts.inlangProblem).toBe('');
 	});
 });
 

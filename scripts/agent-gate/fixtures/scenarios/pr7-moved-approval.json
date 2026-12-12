@@ -1,6 +1,6 @@
 {
 	"name": "PR #7: GitHub moves an approval to the head update-branch made",
-	"source": "PR #7 on 2026-12-11: reviewer run 48767892043 approved 6c1ff62 at 11:11:41; the gate's update-branch at 11:43 made be1fc61; GitHub then reported the same review with commit_id be1fc61, and the gate merged at 11:47 without a review of be1fc61 (agent-runtime design 3, task 3.10).",
+	"source": "PR #7 on 2026-12-11: reviewer run 48767892043 approved 6c1ff62 at 11:11:41; the gate's update-branch at 11:43 made be1fc61; GitHub then reported the same review with commit_id be1fc61, and the gate merged at 11:47 without a review of be1fc61 (agent-runtime design 3, task 3.10). The real PR also changed project.inlang/settings.json, whose head named two cdn.jsdelivr.net modules (before change i18n-no-cdn removed them); the gate now refuses that (change close-h1-h2, scenario inlang-remote-module.json), so the file is left out of this scenario, which is about the moved approval.",
 	"kind": "pr",
 	"base": {
 		"pr": {
@@ -33,9 +33,6 @@
 			},
 			{
 				"filename": "messages/uk.json"
-			},
-			{
-				"filename": "project.inlang/settings.json"
 			},
 			{
 				"filename": "src/lib/locale.svelte.spec.ts"

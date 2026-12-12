@@ -50,6 +50,11 @@ export type PrFacts = {
 	 * 4); '' when it keeps them, leaves AGENTS.md alone, or the PR is not the coach's.
 	 */
 	learnedProblem: string;
+	/**
+	 * Why the PR's `project.inlang/settings.json` must not be merged (change close-h1-h2, H2): a
+	 * `modules` key or a URL; '' when the PR leaves the file alone or the file is clean.
+	 */
+	inlangProblem: string;
 	/** The PR has the label agent-needs-owner: the gate leaves it alone (change pr-fixer, 4). */
 	ownerHold: boolean;
 	/**
@@ -167,6 +172,8 @@ export function decide(f: PrFacts): Action {
 	if (forbidden.length > 0) {
 		return sendBack(f, `It changes files agents may not change: ${forbidden.join(', ')}`);
 	}
+	// Checked in code, not only by a test the same PR could delete; a fix would edit it again.
+	if (f.inlangProblem) return sendBack(f, f.inlangProblem);
 	if (f.conflicts) return fix(f, 'It conflicts with main.');
 	if (f.verify === 'failure') return fix(f, `Verify failed: ${f.verifyUrl}`);
 	if (f.verify !== 'success') return { kind: 'wait', reason: `Verify is ${f.verify}.` };

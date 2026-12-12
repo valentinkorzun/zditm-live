@@ -1,6 +1,7 @@
 import { COACH_WORKFLOW, isCoachRun, workflowOfBody, type RawActionsRun } from './coach.ts';
 import { AGENT_AUTHOR, isAgentPr, type PrFacts } from './decide.ts';
 import { learnedBlockProblem } from './learned.ts';
+import { INLANG_SETTINGS, inlangSettingsProblem } from './inlang.ts';
 import {
 	fixerAnswer,
 	fixRequestHead,
@@ -118,6 +119,11 @@ export type Raw = {
 	 * there), read by run.ts only for a coach PR that changes it (change agent-coach, design 4).
 	 */
 	agentsMd?: { base: string | null; head: string | null };
+	/**
+	 * `project.inlang/settings.json` at the PR's head (null when the head has no such file), read by
+	 * run.ts only when the PR changes or renames that file (change close-h1-h2, H2).
+	 */
+	inlangSettings?: string | null;
 	/**
 	 * The PR fixer's recent runs (`actions/workflows/pr-fixer.lock.yml/runs`), any PR; run.ts reads
 	 * the jobs of the unfinished ones, as for the reviewer (change pr-fixer).
@@ -466,6 +472,16 @@ function learnedProblemOf(raw: Raw, coach: boolean, files: readonly string[]): s
 	return learnedBlockProblem(base, head);
 }
 
+/**
+ * Why the inlang settings at the head must not be merged (change close-h1-h2, H2), or ''. Checked
+ * only when the PR changes or renames the file; a file that was not read is a reason, never a pass.
+ */
+function inlangProblemOf(raw: Raw, files: readonly string[]): string {
+	if (!files.includes(INLANG_SETTINGS)) return '';
+	if (raw.inlangSettings === undefined) return `${INLANG_SETTINGS} could not be read at the head.`;
+	return inlangSettingsProblem(raw.inlangSettings);
+}
+
 /** What the gate knows about one agent PR, from the REST responses for its current head. */
 export function gatherFacts(raw: Raw, now: Date = new Date()): Gathered {
 	const { pr } = raw;
@@ -519,7 +535,8 @@ export function gatherFacts(raw: Raw, now: Date = new Date()): Gathered {
 			ownerNotified: gateNotes.some((b) => isNeedsOwner(b, head) || isCoachWaits(b, head)),
 			quotaHold: hold,
 			coach,
-			learnedProblem: learnedProblemOf(raw, coach, files)
+			learnedProblem: learnedProblemOf(raw, coach, files),
+			inlangProblem: inlangProblemOf(raw, files)
 		}
 	};
 }

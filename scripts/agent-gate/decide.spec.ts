@@ -20,6 +20,7 @@ function facts(overrides: Partial<PrFacts>): PrFacts {
 		quotaHold: '',
 		coach: false,
 		learnedProblem: '',
+		inlangProblem: '',
 		ownerHold: false,
 		fixAttempts: 0,
 		fixPending: false,
@@ -156,6 +157,26 @@ describe('decide: fixable agent pull requests are fixed in their own branch (cha
 			kind: 'send-back',
 			reason: 'It changes files agents may not change: package.json, AGENTS.md'
 		});
+	});
+});
+
+describe('decide: the inlang settings are checked in code (change close-h1-h2, H2)', () => {
+	const problem =
+		'project.inlang/settings.json has a "modules" key: the inlang SDK would fetch and run that code.';
+
+	test('settings with a module go back as a forbidden file does, even when approved and green', () => {
+		const f = facts({ files: ['project.inlang/settings.json'], inlangProblem: problem });
+		expect(decide(f)).toEqual({ kind: 'send-back', reason: problem });
+	});
+
+	test("on the issue's last attempt they give the issue up", () => {
+		const f = facts({ inlangProblem: problem, closedAttempts: 1 });
+		expect(decide(f)).toEqual({ kind: 'give-up', reason: problem });
+	});
+
+	test('it comes before the fix path: a fixer would not be asked to edit the settings', () => {
+		const f = facts({ inlangProblem: problem, verdict: 'changes', verdictReason: 'x' });
+		expect(decide(f).kind).toBe('send-back');
 	});
 });
 
