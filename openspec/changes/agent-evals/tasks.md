@@ -2,6 +2,9 @@
 
 - [x] 0.1 Real issue-worker in the cloud with staged writes; graders code + judge + cost; tasks
   #45, #46, #48; first experiment learned rules on vs off, 2 repeats (owner, 2026-12-12).
+- [x] 0.2 Open questions answered (owner, 2026-12-12): the interface contract goes into the task
+  text, the same for both variants; the judge runs on the first repeat only in the first
+  experiment; the eval's quota limit is 60%, as the coach's.
 
 ## 1. Prove the platform (stop and ask the owner if any task fails)
 
