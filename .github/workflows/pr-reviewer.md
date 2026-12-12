@@ -61,7 +61,7 @@ concurrency:
 engine:
   id: claude
   model: glm-5.4
-  fallback-models: [glm-5.3, glm-5.1]
+  fallback-models: [glm-5.3-flash]
   env:
     ANTHROPIC_BASE_URL: https://api.z.ai/api/anthropic
     CLAUDE_CODE_MAX_RETRIES: '6'

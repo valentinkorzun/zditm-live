@@ -97,10 +97,15 @@ concurrency:
 engine:
   id: claude
   model: glm-5.4
-  fallback-models: [glm-5.3, glm-5.1]
+  fallback-models: [glm-5.3-flash]
   env:
     ANTHROPIC_BASE_URL: https://api.z.ai/api/anthropic
     CLAUDE_CODE_MAX_RETRIES: '6'
+    # Less thinking for the worker (owner, 2026-12-12): --effort medium, which z.ai maps to its
+    # "high" level, below its default "max" (docs.z.ai/devpack/latest-model). Claude Code sends
+    # effort only for models it knows; ALWAYS_ENABLE_EFFORT makes it send it for glm-5.4 too.
+    CLAUDE_CODE_ALWAYS_ENABLE_EFFORT: '1'
+  args: ['--effort', 'medium']
 imports:
   - shared/zai.md
 runtimes:
@@ -161,6 +166,14 @@ safe-outputs:
     max: 2
   noop:
     report-as-issue: false
+  # Threat detection inherits engine.env, so ALWAYS_ENABLE_EFFORT reaches it too. Pin it to max,
+  # what z.ai gives a request with thinking on and no effort (docs.z.ai/devpack/latest-model), so
+  # this security check thinks as it did before; only the agent's --effort is lowered.
+  threat-detection:
+    engine:
+      id: claude
+      env:
+        CLAUDE_CODE_EFFORT_LEVEL: max
 timeout-minutes: 40
 # A run dispatched with GITHUB_TOKEN fires no workflow_run, so the worker wakes the gate itself
 # when it ends, also when it was skipped (change zai-quota-gate, decision 7; as the PR reviewer).
