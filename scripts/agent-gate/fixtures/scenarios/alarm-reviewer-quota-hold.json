@@ -1,0 +1,119 @@
+{
+	"name": "PR #63: the quota skips the reviewer; the gate waits and sets its alarm for the reset plus margin (gate-alarm-and-checks, 1)",
+	"source": "Constructed from PR #63's first head (fixture pr63-fix-approve-merge.json) before any verdict: the gate's try-1 reviewer run was skipped by the z.ai quota step with a notice naming a 03:00 UTC reset. The live gate had only its cron to come back after such a wait.",
+	"kind": "pr",
+	"base": {
+		"pr": {
+			"number": 63,
+			"body": "A pure function turns the time of one departure into the text of the board.\n\nCloses #48",
+			"head": {
+				"sha": "b429453e244d13f205584b4d13031bff58d86088"
+			},
+			"mergeable": true,
+			"changed_files": 3,
+			"labels": [
+				{
+					"name": "agent"
+				}
+			]
+		},
+		"closingIssues": [
+			{
+				"number": 48,
+				"state": "OPEN",
+				"labels": {
+					"nodes": [
+						{
+							"name": "agent"
+						}
+					]
+				}
+			}
+		],
+		"files": [
+			{
+				"filename": "messages/en.json"
+			},
+			{
+				"filename": "src/lib/zditm/departure-time.spec.ts"
+			},
+			{
+				"filename": "src/lib/zditm/departure-time.ts"
+			}
+		],
+		"checkRuns": [
+			{
+				"name": "Verify (types, lint, tests, build tests)",
+				"status": "completed",
+				"conclusion": "success",
+				"html_url": "https://github.com/valentinkorzun/zditm-live/actions/runs/1/job/1",
+				"app": {
+					"slug": "github-actions"
+				}
+			}
+		],
+		"behindBy": 0,
+		"reviews": [],
+		"reviewerRuns": [
+			{
+				"id": 48911111111,
+				"display_title": "PR reviewer #63 b429453e244d13f205584b4d13031bff58d86088",
+				"triggering_actor": {
+					"login": "github-actions[bot]"
+				},
+				"status": "completed",
+				"conclusion": "success",
+				"created_at": "2026-12-12T01:23:31Z",
+				"run_started_at": "2026-12-12T01:23:31Z",
+				"updated_at": "2026-12-12T01:24:10Z"
+			}
+		],
+		"closedPrs": [],
+		"comments": [
+			{
+				"user": {
+					"login": "github-actions[bot]"
+				},
+				"body": "Agent PR gate: reviewer dispatched for b429453e244d13f205584b4d13031bff58d86088 (try 1 of 2)",
+				"created_at": "2026-12-12T01:23:29Z"
+			}
+		],
+		"quotaSkips": [
+			{
+				"runId": 48911111111,
+				"notices": [
+					{
+						"title": "z.ai quota",
+						"message": "z.ai quota 91% used (fullest of 2 limits), this agent stops at 90%; resets Sat 2026-12-12 03:00 UTC; run skipped"
+					}
+				]
+			}
+		],
+		"fixerRuns": [],
+		"fixerQuotaSkips": []
+	},
+	"steps": [
+		{
+			"at": "2026-12-12T01:30:00Z",
+			"note": "inside the hold: the gate waits, posts nothing, and wakes itself at 03:25",
+			"expect": {
+				"action": "wait",
+				"reason": "the gate dispatches again after 03:25 UTC",
+				"calls": [],
+				"wakeAt": "2026-12-12T03:25:00.000Z"
+			}
+		},
+		{
+			"at": "2026-12-12T03:25:20Z",
+			"note": "the alarm fires after the hold: the skipped try is not counted, the gate dispatches try 1 again, no alarm",
+			"expect": {
+				"action": "dispatch-review",
+				"calls": [
+					"POST /actions/workflows/pr-reviewer.lock.yml/dispatches",
+					"POST /issues/63/comments"
+				],
+				"wakeAt": null
+			}
+		}
+	]
+}

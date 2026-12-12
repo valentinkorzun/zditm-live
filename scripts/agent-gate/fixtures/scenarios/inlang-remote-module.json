@@ -10,6 +10,7 @@
 				"sha": "b429453e244d13f205584b4d13031bff58d86088"
 			},
 			"mergeable": true,
+			"changed_files": 5,
 			"labels": [
 				{
 					"name": "agent"

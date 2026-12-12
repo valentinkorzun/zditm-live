@@ -9,7 +9,8 @@
 			"head": {
 				"sha": "6c1ff6211363809da3ff71293533cacb80e1ad41"
 			},
-			"mergeable": true
+			"mergeable": true,
+			"changed_files": 7
 		},
 		"closingIssues": [
 			{
@@ -127,7 +128,8 @@
 					"head": {
 						"sha": "be1fc61cbc26ae9f44c8d23d665473fd33b03675"
 					},
-					"mergeable": true
+					"mergeable": true,
+					"changed_files": 7
 				},
 				"behindBy": 0,
 				"checkRuns": [

@@ -9,7 +9,8 @@
 			"head": {
 				"sha": "633550ac0080ac5072d634c5ec35dc9dbfb4a74f"
 			},
-			"mergeable": true
+			"mergeable": true,
+			"changed_files": 11
 		},
 		"closingIssues": [
 			{

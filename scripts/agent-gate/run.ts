@@ -8,6 +8,7 @@
  * GITHUB_REPOSITORY (owner/name; locally taken from the `origin` remote).
  */
 import { execFileSync } from 'node:child_process';
+import { alarmCall } from './alarm.ts';
 import { COACH_WORKFLOW, workflowOfBody, type RawActionsRun } from './coach.ts';
 import { isAgentPr } from './decide.ts';
 import { INLANG_SETTINGS } from './inlang.ts';
@@ -19,6 +20,7 @@ import {
 	type Raw,
 	type RawClosedPr,
 	type RawClosingIssue,
+	type RawComment,
 	type RawJob as FactsJob,
 	type RawRun
 } from './facts.ts';
@@ -27,12 +29,13 @@ import {
 	classifyRun,
 	footerRunId,
 	rerunCandidates,
+	stuckIssues,
 	type Notice,
 	type RawIssue,
 	type RunOutcome,
 	type WorkerRun
 } from './retry.ts';
-import { prStep, rerunStep, type RunFacts } from './step.ts';
+import { noPrNotes, prStep, rerunStep, type RunFacts } from './step.ts';
 
 type OpenPr = Raw['pr'] & { user: { login: string } | null; labels: { name: string }[] };
 type RestClosedPr = Omit<RawClosedPr, 'closingIssues'>;
@@ -208,14 +211,35 @@ async function main(): Promise<number> {
 	);
 	console.log(`${repo}: ${open.length} open PRs, ${agentPrs.length} agent PRs.`);
 
-	let failed = agentPrs.length > 0 ? await prPass(agentPrs) : 0;
+	// The ends of the waits this pass knows (change gate-alarm-and-checks, item 1).
+	const wakes: Date[] = [];
+	let failed = agentPrs.length > 0 ? await prPass(agentPrs, wakes) : 0;
 	try {
-		await rerunPass(agentPrs);
+		await rerunPass(agentPrs, wakes);
 	} catch (error) {
 		failed++;
 		console.error(`re-run: ${error instanceof Error ? error.message : String(error)}`);
 	}
+	try {
+		await setAlarm(wakes);
+	} catch (error) {
+		failed++;
+		console.error(`alarm: ${error instanceof Error ? error.message : String(error)}`);
+	}
 	return failed === 0 ? 0 : 1;
+}
+
+/**
+ * One gate-timer dispatch for the earliest known wait end, so the gate comes back on time without
+ * the cron (alarm.ts). The timer's concurrency group keeps only this newest alarm.
+ */
+async function setAlarm(wakes: readonly Date[]): Promise<void> {
+	const call = alarmCall(wakes, new Date());
+	if (!call) return;
+	console.log(
+		`Alarm: ${dryRun ? 'would ' : ''}${call.method} ${call.path} at ${String((call.body.inputs as { at: string }).at)}`
+	);
+	if (!dryRun) await carryOut(call);
 }
 
 /** What GitHub lists for a job of a run (`GET actions/runs/{id}/jobs`). */
@@ -252,7 +276,7 @@ async function outcomeOf(runId: number): Promise<{ outcome: RunOutcome; notices:
  * Re-run one issue-worker run that the z.ai quota stopped, once its reset time has passed (change
  * zai-quota-gate, decision 6). Runs on every pass, also without open agent PRs.
  */
-async function rerunPass(agentPrs: readonly OpenPr[]): Promise<void> {
+async function rerunPass(agentPrs: readonly OpenPr[], wakes: Date[]): Promise<void> {
 	const issues = await all<RawIssue>('/issues?state=open&labels=agent');
 	const openPrIssues = (await Promise.all(agentPrs.map((p) => closingIssues(p.number))))
 		.flat()
@@ -266,7 +290,7 @@ async function rerunPass(agentPrs: readonly OpenPr[]): Promise<void> {
 	const facts = new Map<number, RunFacts>();
 	const candidates = rerunCandidates({ issues, openPrIssues, runs });
 	const footerRunIds =
-		candidates.length === 0
+		stuckIssues({ issues, openPrIssues, runs }).length === 0
 			? []
 			: (await all<{ body: string | null } & OpenPr>('/pulls?state=all'))
 					.filter((p) =>
@@ -287,11 +311,16 @@ async function rerunPass(agentPrs: readonly OpenPr[]): Promise<void> {
 		now: new Date()
 	});
 	for (const line of step.lines) console.log(line);
-	if (step.call) {
-		console.log(
-			`  ${dryRun ? 'would ' : ''}${step.call.method} ${step.call.path} [${step.call.token}]`
-		);
-		if (!dryRun) await carryOut(step.call);
+	if (step.wakeAt) wakes.push(step.wakeAt);
+	// Runs that ended without a PR: one note on the issue each (gate-alarm-and-checks, reliability 4).
+	const comments = new Map<number, RawComment[]>();
+	for (const { issue } of step.noPr) {
+		comments.set(issue, await all<RawComment>(`/issues/${issue}/comments`));
+	}
+	const notes = noPrNotes(step.noPr, (issue) => comments.get(issue) ?? [], repo);
+	for (const call of [...(step.call ? [step.call] : []), ...notes]) {
+		console.log(`  ${dryRun ? 'would ' : ''}${call.method} ${call.path} [${call.token}]`);
+		if (!dryRun) await carryOut(call);
 	}
 }
 
@@ -320,7 +349,7 @@ async function agentRuns(workflow: string): Promise<RawRun[]> {
 }
 
 /** One action for each open agent PR; returns how many PRs failed. */
-async function prPass(agentPrs: readonly OpenPr[]): Promise<number> {
+async function prPass(agentPrs: readonly OpenPr[], wakes: Date[]): Promise<number> {
 	const reviewerRuns = await agentRuns('pr-reviewer.lock.yml');
 	const fixerRuns = await agentRuns('pr-fixer.lock.yml');
 	const closedPrs = await closedAgentPrs();
@@ -383,6 +412,7 @@ async function prPass(agentPrs: readonly OpenPr[]): Promise<number> {
 				raw.inlangSettings = await fileAt(INLANG_SETTINGS, head);
 			const step = prStep(raw, new Date());
 			console.log(step.line);
+			if (step.wakeAt) wakes.push(step.wakeAt);
 			for (const call of step.calls) {
 				console.log(`  ${dryRun ? 'would ' : ''}${call.method} ${call.path} [${call.token}]`);
 				if (!dryRun) await carryOut(call);

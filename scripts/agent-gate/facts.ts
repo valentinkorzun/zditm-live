@@ -1,5 +1,5 @@
 import { COACH_WORKFLOW, isCoachRun, workflowOfBody, type RawActionsRun } from './coach.ts';
-import { AGENT_AUTHOR, isAgentPr, type PrFacts } from './decide.ts';
+import { AGENT_AUTHOR, isAgentPr, type PrFacts, type WakeTimes } from './decide.ts';
 import { learnedBlockProblem } from './learned.ts';
 import { INLANG_SETTINGS, inlangSettingsProblem } from './inlang.ts';
 import {
@@ -27,8 +27,19 @@ export type RawPr = {
 	mergeable: boolean | null;
 	/** The PR's labels; agent-needs-owner hands it to the owner (change pr-fixer, design 4). */
 	labels?: { name: string }[];
+	/**
+	 * How many files the PR changes, by GitHub's count (`GET pulls/{n}`). The files list stops at
+	 * 3000 entries, so the gate checks the list is whole (change gate-alarm-and-checks, L5).
+	 */
+	changed_files: number;
 };
-export type RawFile = { filename: string; previous_filename?: string };
+/** A file of the PR (`GET pulls/{n}/files`): `status` is added, removed, modified, renamed, … */
+export type RawFile = {
+	filename: string;
+	previous_filename?: string;
+	status?: string;
+	deletions?: number;
+};
 export type RawCheckRun = {
 	name: string;
 	status: string;
@@ -224,7 +235,7 @@ function reviewTriesOf(
 	raw: Raw,
 	markers: number,
 	now: Date
-): { tries: number; hold: string; lastSkipped: boolean } {
+): { tries: number; hold: string; holdUntil: Date | null; lastSkipped: boolean } {
 	const head = raw.pr.head.sha;
 	const runs = gateReviewerRuns(raw.reviewerRuns, raw.pr.number, head).toSorted(
 		(a, b) => Date.parse(b.updated_at) - Date.parse(a.updated_at)
@@ -236,16 +247,17 @@ function reviewTriesOf(
 	const tries = Math.max(0, markers - skips.length);
 	const [newest] = skips;
 	const lastSkipped = newest !== undefined && runs[0] === newest.run;
-	if (!newest) return { tries, hold: '', lastSkipped };
+	if (!newest) return { tries, hold: '', holdUntil: null, lastSkipped };
 	const at = resumeAt({
 		notices: newest.notices,
 		log: '',
 		endedAt: new Date(newest.run.updated_at)
 	});
-	if (at.getTime() <= now.getTime()) return { tries, hold: '', lastSkipped };
+	if (at.getTime() <= now.getTime()) return { tries, hold: '', holdUntil: null, lastSkipped };
 	const hhmm = at.toISOString().slice(11, 16);
 	return {
 		tries,
+		holdUntil: at,
 		hold: `The z.ai quota skipped the PR reviewer for ${head} (run ${newest.run.id}); the gate dispatches again after ${hhmm} UTC.`,
 		lastSkipped
 	};
@@ -256,7 +268,8 @@ export const REFUSED_RUN_MS = 8 * 60 * 1000;
 /** How long the gate stops dispatching a refused reviewer (design decision 11). */
 export const REFUSAL_PAUSE_MS = 60 * 60 * 1000;
 
-export type Refusal = { refused: boolean; retryAt: string };
+/** `at`: the retry time as a Date, for the gate's alarm; null when not refused. */
+export type Refusal = { refused: boolean; retryAt: string; at: Date | null };
 
 /**
  * Whether the PR reviewer counts as refused (design decision 11): its two newest runs each failed
@@ -274,10 +287,12 @@ export function reviewerRefusal(runs: readonly RawRun[], now: Date): Refusal {
 			Date.parse(end) - Date.parse(r.run_started_at ?? r.created_at) < REFUSED_RUN_MS
 		);
 	};
-	if (newest.length < 2 || !newest.every(diedFast)) return { refused: false, retryAt: '' };
+	const no: Refusal = { refused: false, retryAt: '', at: null };
+	if (newest.length < 2 || !newest.every(diedFast)) return no;
 	const retry = Date.parse(endOf(newest[0]).end) + REFUSAL_PAUSE_MS;
-	if (retry <= now.getTime()) return { refused: false, retryAt: '' };
-	return { refused: true, retryAt: new Date(retry).toISOString().slice(11, 16) };
+	if (retry <= now.getTime()) return no;
+	const at = new Date(retry);
+	return { refused: true, retryAt: at.toISOString().slice(11, 16), at };
 }
 
 export type Gathered =
@@ -384,7 +399,11 @@ function isCoachPr(raw: Raw): boolean {
 type FixFacts = Pick<
 	PrFacts,
 	'fixAttempts' | 'fixPending' | 'fixAnswer' | 'fixerRefused' | 'fixerRetryAt' | 'fixerQuotaHold'
-> & { fixHeads: string[]; lastFixSkipped: boolean };
+> & {
+	fixHeads: string[];
+	lastFixSkipped: boolean;
+	wake: Pick<WakeTimes, 'fixerRetry' | 'fixerQuota' | 'fixPending'>;
+};
 
 /**
  * What the gate knows about the PR fixer on this PR (change pr-fixer, design 3, 10 and 11). The
@@ -412,6 +431,7 @@ function fixFactsOf(raw: Raw, now: Date): FixFacts {
 	const lastFixSkipped = newestForHead !== undefined && skipped.has(newestForHead.id);
 
 	let fixerQuotaHold = '';
+	const wake: FixFacts['wake'] = {};
 	const [newestSkip] = skips;
 	if (newestSkip) {
 		const at = resumeAt({
@@ -420,6 +440,7 @@ function fixFactsOf(raw: Raw, now: Date): FixFacts {
 			endedAt: new Date(newestSkip.updated_at)
 		});
 		if (at.getTime() > now.getTime()) {
+			wake.fixerQuota = at;
 			fixerQuotaHold = `The z.ai quota skipped the PR fixer for ${head} (run ${newestSkip.id}); the gate asks again after ${at.toISOString().slice(11, 16)} UTC.`;
 		}
 	}
@@ -442,7 +463,10 @@ function fixFactsOf(raw: Raw, now: Date): FixFacts {
 		!lastFixSkipped &&
 		(running || now.getTime() - askedAt < FIX_PENDING_MS);
 	const refusal = reviewerRefusal(runs, now);
+	if (refusal.at) wake.fixerRetry = refusal.at;
+	if (fixPending && askedAt !== null) wake.fixPending = new Date(askedAt + FIX_PENDING_MS);
 	return {
+		wake,
 		fixAttempts,
 		fixPending,
 		fixAnswer,
@@ -482,6 +506,63 @@ function inlangProblemOf(raw: Raw, files: readonly string[]): string {
 	return inlangSettingsProblem(raw.inlangSettings);
 }
 
+/**
+ * gh-aw's markers for a run whose threat detection did not clear the output: the engine failed
+ * (`threat_detection_warning.cjs` `getThreatEngineErrorMarker`, seen on PRs #7 and #61) or it found a
+ * threat. gh-aw still opens the PR with a warning on top, so code hands it to the owner (M6). A
+ * forged marker in an agent-written body can only stop the gate sooner.
+ */
+export const THREAT_MARKERS = [
+	'<!-- gh-aw-threat-engine-error -->',
+	'<!-- gh-aw-threat-detected -->'
+];
+
+/** The label gh-aw's safe outputs put on a PR whose threat detection did not pass (PR #61). */
+export const THREAT_LABEL = 'agentic-threat-detected';
+
+function threatProblemOf(pr: RawPr): string {
+	const found = THREAT_MARKERS.filter((m) => (pr.body ?? '').includes(m));
+	if ((pr.labels ?? []).some((l) => l.name === THREAT_LABEL)) found.push(`label ${THREAT_LABEL}`);
+	if (found.length === 0) return '';
+	return `gh-aw threat detection did not clear this PR (${found.join(', ')}); only the owner may accept it.`;
+}
+
+/** Why the files list cannot be trusted whole (L5): GitHub counts more files than it lists. */
+function filesProblemOf(raw: Raw): string {
+	const count = raw.pr.changed_files;
+	if (typeof count !== 'number') return "GitHub's count of the PR's changed files was not read.";
+	if (count === raw.files.length) return '';
+	return `GitHub lists ${raw.files.length} of the ${count} files this PR changes, so the gate cannot check them all.`;
+}
+
+/** A test file: anything under tests/, or a *.spec / *.test script anywhere. */
+export function isTestPath(path: string): boolean {
+	return path.startsWith('tests/') || /\.(spec|test)\.[cm]?[jt]sx?$/.test(path);
+}
+
+/** The guard tests of the repository's own configuration (skills, inlang, workflows). */
+const GUARD_DIR = 'tests/config/';
+
+/**
+ * Why the PR's change to the tests needs the owner (M2): it removes a test, renames one (a moved
+ * test may leave the test run), or removes lines from a guard test under tests/config/. Adding and
+ * editing tests stays the agents' job; only taking checks away is the owner's.
+ */
+function testsProblemOf(files: readonly RawFile[]): string {
+	const found = files.flatMap((f) => {
+		if (f.status === 'removed' && isTestPath(f.filename)) return [`${f.filename} (removed)`];
+		if (f.status === 'renamed' && f.previous_filename && isTestPath(f.previous_filename)) {
+			return [`${f.previous_filename} (renamed to ${f.filename})`];
+		}
+		if (f.status !== 'removed' && f.filename.startsWith(GUARD_DIR) && (f.deletions ?? 0) > 0) {
+			return [`${f.filename} (${f.deletions} lines removed)`];
+		}
+		return [];
+	});
+	if (found.length === 0) return '';
+	return `It removes or renames tests, which only the owner accepts: ${found.join(', ')}.`;
+}
+
 /** What the gate knows about one agent PR, from the REST responses for its current head. */
 export function gatherFacts(raw: Raw, now: Date = new Date()): Gathered {
 	const { pr } = raw;
@@ -500,13 +581,16 @@ export function gatherFacts(raw: Raw, now: Date = new Date()): Gathered {
 		.map((c) => c.body ?? '');
 	const refusal = reviewerRefusal(raw.reviewerRuns, now);
 	const markers = gateNotes.filter((b) => isReviewDispatched(b, head)).length;
-	const { tries, hold, lastSkipped } = reviewTriesOf(raw, markers, now);
+	const { tries, hold, holdUntil, lastSkipped } = reviewTriesOf(raw, markers, now);
 	const earlierAttempts = issue === null ? [] : earlierAttemptsOf(raw.closedPrs, issue, pr.number);
 	const files = raw.files.flatMap((f) =>
 		f.previous_filename ? [f.filename, f.previous_filename] : [f.filename]
 	);
 	const coach = isCoachPr(raw);
-	const { fixHeads, lastFixSkipped, ...fixFacts } = fixFactsOf(raw, now);
+	const { fixHeads, lastFixSkipped, wake, ...fixFacts } = fixFactsOf(raw, now);
+	const wakeTimes: WakeTimes = { ...wake };
+	if (refusal.at) wakeTimes.reviewerRetry = refusal.at;
+	if (holdUntil) wakeTimes.quota = holdUntil;
 	return {
 		kind: 'facts',
 		issue,
@@ -536,7 +620,11 @@ export function gatherFacts(raw: Raw, now: Date = new Date()): Gathered {
 			quotaHold: hold,
 			coach,
 			learnedProblem: learnedProblemOf(raw, coach, files),
-			inlangProblem: inlangProblemOf(raw, files)
+			inlangProblem: inlangProblemOf(raw, files),
+			threatProblem: threatProblemOf(pr),
+			filesProblem: filesProblemOf(raw),
+			testsProblem: testsProblemOf(raw.files),
+			wakeTimes
 		}
 	};
 }

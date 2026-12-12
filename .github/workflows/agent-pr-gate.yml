@@ -9,21 +9,27 @@ on:
   workflow_run:
     workflows: [CI]
     types: [completed]
-  # second safety net for a missed event, and the later look after a z.ai quota reset
-  # (zai-quota-gate 7). GitHub documents that schedules are delayed under load, most at the start
-  # of the hour, and may be dropped; `*/30` (minutes 0 and 30) did not fire for ~90 minutes on
-  # 2026-12-11, so the gate runs at 13 and 43.
+  # the backup for a missed event or a missed alarm. A wait with a known end (a z.ai quota reset, a
+  # refused agent's retry, a fix request's hour) sets the alarm instead: the gate dispatches
+  # gate-timer.yml, which sleeps until then and dispatches this workflow (change
+  # gate-alarm-and-checks). Removing the label agent-needs-owner fires no event the gate may safely
+  # take (only pull_request and pull_request_target see PR labels), so this cron or the next alarm
+  # picks the PR up; the owner may also dispatch the gate by hand. GitHub documents that schedules
+  # are delayed under load, most at the start of the hour, and may be dropped; `*/30` (minutes 0
+  # and 30) did not fire for ~90 minutes on 2026-12-11, so the gate runs at 13 and 43.
   schedule:
     - cron: '13,43 * * * *'
-  # the PR reviewer's wake-up, and the owner by hand
+  # the PR reviewer's wake-up, the gate timer, and the owner by hand
   workflow_dispatch:
 
-# Two gate runs must never act on one PR; queued runs wait instead of being cancelled.
+# Two gate runs must never act on one PR; queued runs wait instead of being cancelled. A run that
+# never gets a runner holds this group; the gate timer cancels one queued for over 15 minutes.
 concurrency:
   group: agent-pr-gate
   cancel-in-progress: false
 
-# GITHUB_TOKEN: read facts, dispatch the PR reviewer and the issue-worker, comment, label, close.
+# GITHUB_TOKEN: read facts, dispatch the PR reviewer, the PR fixer, the issue-worker and the gate
+# timer, comment, label, close.
 permissions:
   actions: write
   checks: read

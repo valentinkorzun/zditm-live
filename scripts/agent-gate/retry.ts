@@ -111,17 +111,27 @@ export function footerRunId(body: string | null): number | null {
 	return ids.length > 0 ? Number(ids[ids.length - 1][1]) : null;
 }
 
+type StuckInput = {
+	issues: readonly RawIssue[];
+	/** Issues that open agent PRs close (GitHub's closing references). */
+	openPrIssues: readonly number[];
+	runs: readonly WorkerRun[];
+};
+
 /**
  * The newest worker run of each open `agent` issue that no open agent PR closes, oldest issue
  * first. None while any worker run is queued or in progress: that run may be the issue's next try.
  * A run on its last attempt is left out.
  */
-export function rerunCandidates(input: {
-	issues: readonly RawIssue[];
-	/** Issues that open agent PRs close (GitHub's closing references). */
-	openPrIssues: readonly number[];
-	runs: readonly WorkerRun[];
-}): Candidate[] {
+export function rerunCandidates(input: StuckInput): Candidate[] {
+	return stuckIssues(input).filter((c) => c.run.run_attempt < MAX_RUN_ATTEMPTS);
+}
+
+/**
+ * The newest worker run of each open `agent` issue that no open agent PR closes, oldest issue
+ * first, any attempt; none while any worker run is queued or in progress.
+ */
+export function stuckIssues(input: StuckInput): Candidate[] {
 	if (input.runs.some((r) => r.status !== 'completed')) return [];
 	const candidates: Candidate[] = [];
 	const issues = input.issues
@@ -132,8 +142,7 @@ export function rerunCandidates(input: {
 		const newest = input.runs
 			.filter((r) => issueOfRun(r) === number)
 			.toSorted((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at))[0];
-		if (newest && newest.run_attempt < MAX_RUN_ATTEMPTS)
-			candidates.push({ issue: number, run: newest });
+		if (newest) candidates.push({ issue: number, run: newest });
 	}
 	return candidates;
 }
