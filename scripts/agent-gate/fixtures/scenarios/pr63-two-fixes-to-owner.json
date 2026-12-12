@@ -1,0 +1,198 @@
+{
+	"name": "PR #63: two fix attempts do not clear the defect, the gate hands the PR to the owner and then leaves it alone",
+	"source": "Same start as pr63-fix-approve-merge.json (facts of PR #63 up to the reviewer's verdict, 2026-12-12). From the second step on, the fixer heads 2222… and 3333…, their reviews, Verify results and times are made up to walk the bounded-attempts path of change pr-fixer.",
+	"kind": "pr",
+	"base": {
+		"pr": {
+			"number": 63,
+			"body": "A pure function turns the time of one departure into the text of the board.\n\nCloses #48",
+			"head": { "sha": "b429453e244d13f205584b4d13031bff58d86088" },
+			"mergeable": true,
+			"labels": [{ "name": "agent" }]
+		},
+		"closingIssues": [
+			{ "number": 48, "state": "OPEN", "labels": { "nodes": [{ "name": "agent" }] } }
+		],
+		"files": [
+			{ "filename": "messages/en.json" },
+			{ "filename": "src/lib/zditm/departure-time.spec.ts" },
+			{ "filename": "src/lib/zditm/departure-time.ts" }
+		],
+		"checkRuns": [
+			{
+				"name": "Verify (types, lint, tests, build tests)",
+				"status": "completed",
+				"conclusion": "success",
+				"html_url": "https://github.com/valentinkorzun/zditm-live/actions/runs/1/job/1",
+				"app": { "slug": "github-actions" }
+			}
+		],
+		"behindBy": 0,
+		"reviews": [
+			{
+				"user": { "login": "github-actions[bot]" },
+				"state": "CHANGES_REQUESTED",
+				"commit_id": "b429453e244d13f205584b4d13031bff58d86088",
+				"body": "The departing_now test builds now with new Date(), so it cannot fail.\n\nReviewed b429453e244d13f205584b4d13031bff58d86088.",
+				"submitted_at": "2026-12-12T01:31:35Z"
+			}
+		],
+		"reviewerRuns": [],
+		"closedPrs": [],
+		"comments": [
+			{
+				"user": { "login": "github-actions[bot]" },
+				"body": "Agent PR gate: reviewer dispatched for b429453e244d13f205584b4d13031bff58d86088 (try 1 of 2)",
+				"created_at": "2026-12-12T01:23:29Z"
+			}
+		],
+		"quotaSkips": [],
+		"fixerRuns": [],
+		"fixerQuotaSkips": []
+	},
+	"steps": [
+		{
+			"at": "2026-12-12T01:31:40Z",
+			"note": "changes on the first head: attempt 1",
+			"expect": {
+				"action": "request-fix",
+				"calls": [
+					"POST /issues/63/comments",
+					"POST /actions/workflows/pr-fixer.lock.yml/dispatches"
+				]
+			}
+		},
+		{
+			"at": "2026-12-12T02:05:00Z",
+			"note": "the reviewer asks for changes again on the fixer's head: attempt 2, the last",
+			"set": {
+				"pr": {
+					"number": 63,
+					"body": "A pure function turns the time of one departure into the text of the board.\n\nCloses #48",
+					"head": { "sha": "2222222222222222222222222222222222222222" },
+					"mergeable": true,
+					"labels": [{ "name": "agent" }]
+				},
+				"comments": [
+					{
+						"user": { "login": "github-actions[bot]" },
+						"body": "Agent PR gate: reviewer dispatched for b429453e244d13f205584b4d13031bff58d86088 (try 1 of 2)",
+						"created_at": "2026-12-12T01:23:29Z"
+					},
+					{
+						"user": { "login": "github-actions[bot]" },
+						"body": "Agent PR gate: fix requested for b429453e244d13f205584b4d13031bff58d86088 (attempt 1 of 2)\n\nThe PR reviewer asked for changes: x",
+						"created_at": "2026-12-12T01:31:41Z"
+					},
+					{
+						"user": { "login": "zditm-live-agents[bot]" },
+						"body": "PR fixer: pushed a fix\nHead: b429453e244d13f205584b4d13031bff58d86088\nCause: the test read the clock",
+						"created_at": "2026-12-12T01:46:30Z"
+					},
+					{
+						"user": { "login": "github-actions[bot]" },
+						"body": "Agent PR gate: reviewer dispatched for 2222222222222222222222222222222222222222 (try 1 of 2)",
+						"created_at": "2026-12-12T01:53:05Z"
+					}
+				],
+				"reviews": [
+					{
+						"user": { "login": "github-actions[bot]" },
+						"state": "CHANGES_REQUESTED",
+						"commit_id": "2222222222222222222222222222222222222222",
+						"body": "The canceled case has no test.\n\nReviewed 2222222222222222222222222222222222222222.",
+						"submitted_at": "2026-12-12T02:00:00Z"
+					}
+				]
+			},
+			"expect": {
+				"action": "request-fix",
+				"reason": "The PR reviewer asked for changes: The canceled case has no test.",
+				"calls": [
+					"POST /issues/63/comments",
+					"POST /actions/workflows/pr-fixer.lock.yml/dispatches"
+				],
+				"comment": "Agent PR gate: fix requested for 2222222222222222222222222222222222222222 (attempt 2 of 2)\n\nThe PR reviewer asked for changes: The canceled case has no test.\n\nReviewed 2222222222222222222222222222222222222222."
+			}
+		},
+		{
+			"at": "2026-12-12T02:30:00Z",
+			"note": "Verify fails on the second fix: no third attempt, the owner gets the PR, open and labelled",
+			"set": {
+				"pr": {
+					"number": 63,
+					"body": "A pure function turns the time of one departure into the text of the board.\n\nCloses #48",
+					"head": { "sha": "3333333333333333333333333333333333333333" },
+					"mergeable": true,
+					"labels": [{ "name": "agent" }]
+				},
+				"comments": [
+					{
+						"user": { "login": "github-actions[bot]" },
+						"body": "Agent PR gate: reviewer dispatched for b429453e244d13f205584b4d13031bff58d86088 (try 1 of 2)",
+						"created_at": "2026-12-12T01:23:29Z"
+					},
+					{
+						"user": { "login": "github-actions[bot]" },
+						"body": "Agent PR gate: fix requested for b429453e244d13f205584b4d13031bff58d86088 (attempt 1 of 2)\n\nThe PR reviewer asked for changes: x",
+						"created_at": "2026-12-12T01:31:41Z"
+					},
+					{
+						"user": { "login": "zditm-live-agents[bot]" },
+						"body": "PR fixer: pushed a fix\nHead: b429453e244d13f205584b4d13031bff58d86088\nCause: the test read the clock",
+						"created_at": "2026-12-12T01:46:30Z"
+					},
+					{
+						"user": { "login": "github-actions[bot]" },
+						"body": "Agent PR gate: reviewer dispatched for 2222222222222222222222222222222222222222 (try 1 of 2)",
+						"created_at": "2026-12-12T01:53:05Z"
+					},
+					{
+						"user": { "login": "github-actions[bot]" },
+						"body": "Agent PR gate: fix requested for 2222222222222222222222222222222222222222 (attempt 2 of 2)\n\nThe PR reviewer asked for changes: The canceled case has no test.",
+						"created_at": "2026-12-12T02:05:01Z"
+					},
+					{
+						"user": { "login": "zditm-live-agents[bot]" },
+						"body": "PR fixer: pushed a fix\nHead: 2222222222222222222222222222222222222222\nCause: no canceled test",
+						"created_at": "2026-12-12T02:20:00Z"
+					}
+				],
+				"reviews": [],
+				"checkRuns": [
+					{
+						"name": "Verify (types, lint, tests, build tests)",
+						"status": "completed",
+						"conclusion": "failure",
+						"html_url": "https://github.com/valentinkorzun/zditm-live/actions/runs/3/job/3",
+						"app": { "slug": "github-actions" }
+					}
+				]
+			},
+			"expect": {
+				"action": "hand-to-owner",
+				"reason": "Verify failed: https://github.com/valentinkorzun/zditm-live/actions/runs/3/job/3 It is still there after 2 fix attempts.",
+				"calls": ["POST /issues/63/labels", "POST /issues/63/comments"],
+				"comment": "Agent PR gate: handed to the owner at 3333333333333333333333333333333333333333. Verify failed: https://github.com/valentinkorzun/zditm-live/actions/runs/3/job/3 It is still there after 2 fix attempts.\n\nFix attempts: b429453e244d13f205584b4d13031bff58d86088, 2222222222222222222222222222222222222222. The gate leaves this PR alone while it has the label agent-needs-owner."
+			}
+		},
+		{
+			"at": "2026-12-12T03:00:00Z",
+			"note": "labelled agent-needs-owner: the gate leaves the PR alone, no close, no new worker",
+			"set": {
+				"pr": {
+					"number": 63,
+					"body": "A pure function turns the time of one departure into the text of the board.\n\nCloses #48",
+					"head": { "sha": "3333333333333333333333333333333333333333" },
+					"mergeable": true,
+					"labels": [{ "name": "agent" }, { "name": "agent-needs-owner" }]
+				}
+			},
+			"expect": {
+				"action": "wait",
+				"reason": "The owner has this PR (label agent-needs-owner).",
+				"calls": []
+			}
+		}
+	]
+}

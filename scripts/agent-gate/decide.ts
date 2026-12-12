@@ -1,4 +1,9 @@
-import { MAX_REVIEW_TRIES } from './markers.ts';
+import {
+	MAX_FIX_ATTEMPTS,
+	MAX_REVIEW_TRIES,
+	NEEDS_OWNER_LABEL,
+	type FixerAnswer
+} from './markers.ts';
 import { COACH_PATHS, forbiddenFiles } from './paths.ts';
 import type { Verdict } from './verdict.ts';
 
@@ -45,6 +50,26 @@ export type PrFacts = {
 	 * 4); '' when it keeps them, leaves AGENTS.md alone, or the PR is not the coach's.
 	 */
 	learnedProblem: string;
+	/** The PR has the label agent-needs-owner: the gate leaves it alone (change pr-fixer, 4). */
+	ownerHold: boolean;
+	/**
+	 * The gate's fix requests on this PR, over all its heads, minus those whose fixer run the z.ai
+	 * quota skipped (change pr-fixer, design 3).
+	 */
+	fixAttempts: number;
+	/**
+	 * A fix request for the current head has no fixer answer, and the fixer runs or the request is
+	 * under an hour old (design 11).
+	 */
+	fixPending: boolean;
+	/** The PR fixer's answer for the current head, or null. */
+	fixAnswer: FixerAnswer | null;
+	/** The PR fixer's last two runs died fast; retry at `fixerRetryAt` (as the reviewer's). */
+	fixerRefused: boolean;
+	/** UTC HH:MM of the next fix request while the fixer is refused; '' otherwise. */
+	fixerRetryAt: string;
+	/** Why the fixer must not start now: the z.ai quota skipped its last run; '' otherwise. */
+	fixerQuotaHold: string;
 };
 
 export type Action =
@@ -55,7 +80,11 @@ export type Action =
 	| { kind: 'send-back'; reason: string }
 	| { kind: 'give-up'; reason: string }
 	/** Close a coach PR with the reason; it has no issue, so no agent is started. */
-	| { kind: 'close'; reason: string };
+	| { kind: 'close'; reason: string }
+	/** Keep the PR open and start the PR fixer on its head (change pr-fixer). */
+	| { kind: 'request-fix'; reason: string }
+	/** Keep the PR open, label it agent-needs-owner and stop working on it (change pr-fixer, 4). */
+	| { kind: 'hand-to-owner'; reason: string };
 
 /** The gate takes only PRs the App opened with the label `agent`; people's PRs are left alone. */
 export function isAgentPr(author: string, labels: readonly string[]): boolean {
@@ -67,6 +96,34 @@ function sendBack(f: PrFacts, reason: string): Action {
 	return f.closedAttempts + 1 >= MAX_ATTEMPTS
 		? { kind: 'give-up', reason }
 		: { kind: 'send-back', reason };
+}
+
+/**
+ * A defect the fixer can fix in the PR's own branch (change pr-fixer, design 2 to 4 and 11): ask
+ * for a fix while attempts remain and none is in flight; a "no fix" or the last attempt spent hands
+ * the PR to the owner. A pushed fix moves the head, so a "fixed" answer for the current head means
+ * the push did not land: that attempt is spent like one without an answer.
+ */
+function fix(f: PrFacts, reason: string): Action {
+	if (f.fixAnswer?.outcome === 'no-fix') {
+		return { kind: 'hand-to-owner', reason: `The PR fixer found no fix: ${f.fixAnswer.cause}` };
+	}
+	if (f.fixPending) return { kind: 'wait', reason: 'The PR fixer is working on this head.' };
+	if (f.fixAttempts >= MAX_FIX_ATTEMPTS) {
+		return {
+			kind: 'hand-to-owner',
+			reason: `${reason} It is still there after ${MAX_FIX_ATTEMPTS} fix attempts.`
+		};
+	}
+	if (f.fixerRefused) {
+		return {
+			kind: 'wait',
+			reason: `The PR fixer failed twice in a row within minutes; next try at ${f.fixerRetryAt} UTC.`
+		};
+	}
+	// A fixer started in a quota hole skips itself; the wait posts no request, so spends no attempt.
+	if (f.fixerQuotaHold) return { kind: 'wait', reason: f.fixerQuotaHold };
+	return { kind: 'request-fix', reason };
 }
 
 /**
@@ -98,21 +155,26 @@ function decideCoach(f: PrFacts): Action {
  * "Failed agent pull requests go back…", "Agents give up…"; change agent-coach for coach PRs).
  */
 export function decide(f: PrFacts): Action {
+	// The owner took the PR (change pr-fixer, design 4): no merge, update, review, fix or close.
+	if (f.ownerHold) {
+		return { kind: 'wait', reason: `The owner has this PR (label ${NEEDS_OWNER_LABEL}).` };
+	}
 	if (f.coach) return decideCoach(f);
 	// No checked linked issue: close the PR and start no agent (plan dispatches nobody without one).
 	if (f.issueProblem) return { kind: 'send-back', reason: f.issueProblem };
+	// A fix in the same branch would itself change the forbidden file: close and redo, as before.
 	const forbidden = forbiddenFiles(f.files);
 	if (forbidden.length > 0) {
 		return sendBack(f, `It changes files agents may not change: ${forbidden.join(', ')}`);
 	}
-	if (f.conflicts) return sendBack(f, 'It conflicts with main.');
-	if (f.verify === 'failure') return sendBack(f, `Verify failed: ${f.verifyUrl}`);
+	if (f.conflicts) return fix(f, 'It conflicts with main.');
+	if (f.verify === 'failure') return fix(f, `Verify failed: ${f.verifyUrl}`);
 	if (f.verify !== 'success') return { kind: 'wait', reason: `Verify is ${f.verify}.` };
 	if (f.verdict === 'reject') {
 		return { kind: 'give-up', reason: `The PR reviewer rejected it: ${f.verdictReason}` };
 	}
 	if (f.verdict === 'changes') {
-		return sendBack(f, `The PR reviewer asked for changes: ${f.verdictReason}`);
+		return fix(f, `The PR reviewer asked for changes: ${f.verdictReason}`);
 	}
 	if (f.behindMain) return { kind: 'update-branch' };
 	if (f.verdict === 'none') {

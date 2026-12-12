@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'vitest';
 import {
 	fixRequested,
+	fixRequestHead,
 	fixerAnswer,
 	handedToOwner,
 	isFixRequested,
@@ -31,6 +32,11 @@ describe('the fix request marker (change pr-fixer, design 3)', () => {
 		expect(isFixRequested(body, H2)).toBe(false);
 		expect(isFixRequested(fixRequested(H, 2, 'x', true), H)).toBe(true);
 		expect(isFixRequested(`> ${body}`, H)).toBe(false);
+	});
+
+	test('the head is read back from the request', () => {
+		expect(fixRequestHead(fixRequested(H, 2, 'x', true))).toBe(H);
+		expect(fixRequestHead('Agent PR gate: reviewer dispatched for x (try 1 of 2)')).toBeNull();
 	});
 
 	test('any head counts for the attempts of the PR', () => {

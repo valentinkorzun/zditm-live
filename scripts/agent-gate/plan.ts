@@ -1,5 +1,12 @@
 import type { Action } from './decide.ts';
-import { coachWaits, needsOwner, reviewDispatched } from './markers.ts';
+import {
+	coachWaits,
+	fixRequested,
+	handedToOwner,
+	NEEDS_OWNER_LABEL,
+	needsOwner,
+	reviewDispatched
+} from './markers.ts';
 
 /** One GitHub REST write. `app` calls use the agents' App token, `actions` the workflow token. */
 export type Call = {
@@ -22,6 +29,12 @@ export type PlanContext = {
 	previousSkipped: boolean;
 	/** The gate proved this PR the agent-coach's (change agent-coach, design 3). */
 	coach: boolean;
+	/** Fix requests on this PR that reached the fixer (change pr-fixer, design 3). */
+	fixAttempts: number;
+	/** The newest gate fixer run for this head was skipped by the z.ai quota. */
+	previousFixSkipped: boolean;
+	/** The heads the gate asked fixes for, oldest first, for the owner's note. */
+	fixHeads: string[];
 };
 
 const closePr = (pr: number): Call => ({
@@ -61,6 +74,24 @@ export function plan(action: Action, ctx: PlanContext): Call[] {
 			return [
 				dispatch('pr-reviewer.lock.yml', { pr: String(pr), head }),
 				comment(pr, reviewDispatched(head, ctx.reviewTries + 1, ctx.previousSkipped))
+			];
+		case 'request-fix':
+			// The request first: the fixer's input step reads it from the PR (fix-input.ts). The PR
+			// stays open and its issue is not touched (change pr-fixer, design 1).
+			return [
+				comment(pr, fixRequested(head, ctx.fixAttempts + 1, action.reason, ctx.previousFixSkipped)),
+				dispatch('pr-fixer.lock.yml', { pr: String(pr), head })
+			];
+		case 'hand-to-owner':
+			// The PR stays open; the label makes the gate leave it alone (change pr-fixer, design 4).
+			return [
+				{
+					token: 'actions',
+					method: 'POST',
+					path: `/issues/${pr}/labels`,
+					body: { labels: [NEEDS_OWNER_LABEL] }
+				},
+				comment(pr, handedToOwner(head, action.reason, ctx.fixHeads))
 			];
 		case 'update-branch':
 			return [

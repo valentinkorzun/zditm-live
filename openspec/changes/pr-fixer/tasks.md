@@ -31,25 +31,27 @@
 - [x] 2.1 `markers.ts`: fix request marker `Agent PR gate: fix requested for <head> (attempt k of 2)`
   with the quota-skip variant, and the fixer answer parser (`pushed a fix` / `no fix`, `Head:`),
   with tests
-- [ ] 2.2 `facts.ts`: fix attempts on this PR, a pending request for the head, the fixer's answer
+- [x] 2.2 `facts.ts`: fix attempts on this PR, a pending request for the head, the fixer's answer
   for the head, fixer running or refused, fixer quota hold, label `agent-needs-owner`; tests with
   recorded comments
 
 ## 3. Gate: decisions and plan
 
-- [ ] 3.1 `decide.spec.ts` first: changes / Verify failure / conflict → `request-fix` while attempts
+- [x] 3.1 `decide.spec.ts` first: changes / Verify failure / conflict → `request-fix` while attempts
   remain; out of attempts or "no fix" → `hand-to-owner`; forbidden path still `send-back`; reject
   still `give-up`; a pending request waits; a labelled PR is left alone
-- [ ] 3.2 `decide.ts` and `plan.ts`: new actions `request-fix` (comment the marker, dispatch
+- [x] 3.2 `decide.ts` and `plan.ts`: new actions `request-fix` (comment the marker, dispatch
   `pr-fixer.lock.yml` with `pr` and `head`) and `hand-to-owner` (label `agent-needs-owner`, comment
   the reason and attempts); no close in either
-- [ ] 3.3 Scenario fixtures in `scripts/agent-gate/fixtures/scenarios/` for the reviewer "changes"
+- [x] 3.3 Scenario fixtures in `scripts/agent-gate/fixtures/scenarios/` for the reviewer "changes"
   → fix → approve → merge path, and for two failed attempts → owner
-- [ ] 3.4 Re-check `main`'s branch protection (0 required reviews, stale reviews dismissed) so an
-  old `CHANGES_REQUESTED` review cannot block the gate's merge
+- [x] 3.4 Re-check `main`'s branch protection (0 required reviews, stale reviews dismissed) so an
+  old `CHANGES_REQUESTED` review cannot block the gate's merge. Read 2026-12-12: 0 required
+  approving reviews, `dismiss_stale_reviews: true`, required check Verify (strict), no signed
+  commits required, no rulesets
 
 ## 4. Docs and live check
 
-- [ ] 4.1 `AGENTS.md`: the PR fixer in the agents list and the `agent-needs-owner` label
+- [x] 4.1 `AGENTS.md`: the PR fixer in the agents list and the `agent-needs-owner` label
 - [ ] 4.2 Live: the next MVP send-back goes through the fixer; record AIC, time and the outcome in
   the PR body and the talk notes

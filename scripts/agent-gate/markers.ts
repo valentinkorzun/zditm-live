@@ -70,6 +70,13 @@ export function isFixRequested(body: string, head?: string): boolean {
 	return body.startsWith(head === undefined ? `${FIX_REQUESTED} ` : `${FIX_REQUESTED} ${head} (`);
 }
 
+/** The head a fix request names, or null when the body is not one. */
+export function fixRequestHead(body: string): string | null {
+	if (!isFixRequested(body)) return null;
+	const head = body.slice(FIX_REQUESTED.length + 1).split(' ')[0];
+	return head || null;
+}
+
 /** The label that hands an agent PR to the owner; the gate leaves a labelled PR alone (pr-fixer 4). */
 export const NEEDS_OWNER_LABEL = 'agent-needs-owner';
 

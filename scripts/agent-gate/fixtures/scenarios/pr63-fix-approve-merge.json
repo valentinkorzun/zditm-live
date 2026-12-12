@@ -1,0 +1,230 @@
+{
+	"name": "PR #63: the reviewer asks for changes, the fixer fixes the branch, the new head is approved and merged",
+	"source": "Facts of PR #63 up to the reviewer's verdict (2026-12-12: head b429453 for issue #48, reviewer dispatched 01:23:29, CHANGES_REQUESTED at 01:31:35, review body trimmed). The old gate closed it and the worker redid it as PR #64. The steps after the verdict are the path change pr-fixer adds; the fixer head 2222… and the times after 01:31:40 are made up, as no fixer has run yet.",
+	"kind": "pr",
+	"base": {
+		"pr": {
+			"number": 63,
+			"body": "A pure function turns the time of one departure into the text of the board.\n\nCloses #48",
+			"head": { "sha": "b429453e244d13f205584b4d13031bff58d86088" },
+			"mergeable": true,
+			"labels": [{ "name": "agent" }]
+		},
+		"closingIssues": [
+			{ "number": 48, "state": "OPEN", "labels": { "nodes": [{ "name": "agent" }] } }
+		],
+		"files": [
+			{ "filename": "messages/en.json" },
+			{ "filename": "src/lib/zditm/departure-time.spec.ts" },
+			{ "filename": "src/lib/zditm/departure-time.ts" }
+		],
+		"checkRuns": [
+			{
+				"name": "Verify (types, lint, tests, build tests)",
+				"status": "completed",
+				"conclusion": "success",
+				"html_url": "https://github.com/valentinkorzun/zditm-live/actions/runs/1/job/1",
+				"app": { "slug": "github-actions" }
+			}
+		],
+		"behindBy": 0,
+		"reviews": [
+			{
+				"user": { "login": "github-actions[bot]" },
+				"state": "CHANGES_REQUESTED",
+				"commit_id": "b429453e244d13f205584b4d13031bff58d86088",
+				"body": "The departing_now test builds now with new Date(), so it cannot fail. Use a fixed now from the fixture.\n\nReviewed b429453e244d13f205584b4d13031bff58d86088.",
+				"submitted_at": "2026-12-12T01:31:35Z"
+			}
+		],
+		"reviewerRuns": [],
+		"closedPrs": [],
+		"comments": [
+			{
+				"user": { "login": "github-actions[bot]" },
+				"body": "Agent PR gate: reviewer dispatched for b429453e244d13f205584b4d13031bff58d86088 (try 1 of 2)",
+				"created_at": "2026-12-12T01:23:29Z"
+			}
+		],
+		"quotaSkips": [],
+		"fixerRuns": [],
+		"fixerQuotaSkips": []
+	},
+	"steps": [
+		{
+			"at": "2026-12-12T01:31:40Z",
+			"note": "the reviewer asked for changes: the PR stays open and the fixer is asked",
+			"expect": {
+				"action": "request-fix",
+				"reason": "The PR reviewer asked for changes: The departing_now test builds now with new Date()",
+				"calls": [
+					"POST /issues/63/comments",
+					"POST /actions/workflows/pr-fixer.lock.yml/dispatches"
+				]
+			}
+		},
+		{
+			"at": "2026-12-12T01:40:00Z",
+			"note": "the fixer runs: the gate waits and asks no second fixer",
+			"set": {
+				"comments": [
+					{
+						"user": { "login": "github-actions[bot]" },
+						"body": "Agent PR gate: reviewer dispatched for b429453e244d13f205584b4d13031bff58d86088 (try 1 of 2)",
+						"created_at": "2026-12-12T01:23:29Z"
+					},
+					{
+						"user": { "login": "github-actions[bot]" },
+						"body": "Agent PR gate: fix requested for b429453e244d13f205584b4d13031bff58d86088 (attempt 1 of 2)\n\nThe PR reviewer asked for changes: The departing_now test builds now with new Date(), so it cannot fail.",
+						"created_at": "2026-12-12T01:31:41Z"
+					}
+				],
+				"fixerRuns": [
+					{
+						"id": 900,
+						"display_title": "PR fixer #63 b429453e244d13f205584b4d13031bff58d86088",
+						"triggering_actor": { "login": "github-actions[bot]" },
+						"status": "in_progress",
+						"conclusion": null,
+						"created_at": "2026-12-12T01:31:42Z",
+						"run_started_at": "2026-12-12T01:31:45Z",
+						"updated_at": "2026-12-12T01:39:00Z",
+						"jobs": []
+					}
+				]
+			},
+			"expect": {
+				"action": "wait",
+				"reason": "The PR fixer is working on this head.",
+				"calls": []
+			}
+		},
+		{
+			"at": "2026-12-12T01:48:00Z",
+			"note": "the fixer pushed a new head: Verify runs on it",
+			"set": {
+				"pr": {
+					"number": 63,
+					"body": "A pure function turns the time of one departure into the text of the board.\n\nCloses #48",
+					"head": { "sha": "2222222222222222222222222222222222222222" },
+					"mergeable": true,
+					"labels": [{ "name": "agent" }]
+				},
+				"comments": [
+					{
+						"user": { "login": "github-actions[bot]" },
+						"body": "Agent PR gate: reviewer dispatched for b429453e244d13f205584b4d13031bff58d86088 (try 1 of 2)",
+						"created_at": "2026-12-12T01:23:29Z"
+					},
+					{
+						"user": { "login": "github-actions[bot]" },
+						"body": "Agent PR gate: fix requested for b429453e244d13f205584b4d13031bff58d86088 (attempt 1 of 2)\n\nThe PR reviewer asked for changes: The departing_now test builds now with new Date(), so it cannot fail.",
+						"created_at": "2026-12-12T01:31:41Z"
+					},
+					{
+						"user": { "login": "zditm-live-agents[bot]" },
+						"body": "PR fixer: pushed a fix\nHead: b429453e244d13f205584b4d13031bff58d86088\nCause: the test read the clock\nChange: now comes from the fixture",
+						"created_at": "2026-12-12T01:46:30Z"
+					}
+				],
+				"fixerRuns": [
+					{
+						"id": 900,
+						"display_title": "PR fixer #63 b429453e244d13f205584b4d13031bff58d86088",
+						"triggering_actor": { "login": "github-actions[bot]" },
+						"status": "completed",
+						"conclusion": "success",
+						"created_at": "2026-12-12T01:31:42Z",
+						"run_started_at": "2026-12-12T01:31:45Z",
+						"updated_at": "2026-12-12T01:47:00Z"
+					}
+				],
+				"checkRuns": [
+					{
+						"name": "Verify (types, lint, tests, build tests)",
+						"status": "in_progress",
+						"conclusion": null,
+						"html_url": "https://github.com/valentinkorzun/zditm-live/actions/runs/2/job/2",
+						"app": { "slug": "github-actions" }
+					}
+				]
+			},
+			"expect": {
+				"action": "wait",
+				"reason": "Verify is pending.",
+				"calls": []
+			}
+		},
+		{
+			"at": "2026-12-12T01:53:00Z",
+			"note": "Verify passed on the new head: the reviewer reads the whole PR again; the old changes verdict does not count",
+			"set": {
+				"checkRuns": [
+					{
+						"name": "Verify (types, lint, tests, build tests)",
+						"status": "completed",
+						"conclusion": "success",
+						"html_url": "https://github.com/valentinkorzun/zditm-live/actions/runs/2/job/2",
+						"app": { "slug": "github-actions" }
+					}
+				]
+			},
+			"expect": {
+				"action": "dispatch-review",
+				"calls": [
+					"POST /actions/workflows/pr-reviewer.lock.yml/dispatches",
+					"POST /issues/63/comments"
+				],
+				"comment": "Agent PR gate: reviewer dispatched for 2222222222222222222222222222222222222222 (try 1 of 2)"
+			}
+		},
+		{
+			"at": "2026-12-12T02:01:00Z",
+			"note": "the reviewer approved the new head: the gate merges it",
+			"set": {
+				"comments": [
+					{
+						"user": { "login": "github-actions[bot]" },
+						"body": "Agent PR gate: reviewer dispatched for b429453e244d13f205584b4d13031bff58d86088 (try 1 of 2)",
+						"created_at": "2026-12-12T01:23:29Z"
+					},
+					{
+						"user": { "login": "github-actions[bot]" },
+						"body": "Agent PR gate: fix requested for b429453e244d13f205584b4d13031bff58d86088 (attempt 1 of 2)\n\nThe PR reviewer asked for changes: The departing_now test builds now with new Date(), so it cannot fail.",
+						"created_at": "2026-12-12T01:31:41Z"
+					},
+					{
+						"user": { "login": "zditm-live-agents[bot]" },
+						"body": "PR fixer: pushed a fix\nHead: b429453e244d13f205584b4d13031bff58d86088\nCause: the test read the clock\nChange: now comes from the fixture",
+						"created_at": "2026-12-12T01:46:30Z"
+					},
+					{
+						"user": { "login": "github-actions[bot]" },
+						"body": "Agent PR gate: reviewer dispatched for 2222222222222222222222222222222222222222 (try 1 of 2)",
+						"created_at": "2026-12-12T01:53:05Z"
+					}
+				],
+				"reviews": [
+					{
+						"user": { "login": "github-actions[bot]" },
+						"state": "CHANGES_REQUESTED",
+						"commit_id": "b429453e244d13f205584b4d13031bff58d86088",
+						"body": "The departing_now test builds now with new Date(), so it cannot fail. Use a fixed now from the fixture.\n\nReviewed b429453e244d13f205584b4d13031bff58d86088.",
+						"submitted_at": "2026-12-12T01:31:35Z"
+					},
+					{
+						"user": { "login": "github-actions[bot]" },
+						"state": "APPROVED",
+						"commit_id": "2222222222222222222222222222222222222222",
+						"body": "The test now uses a fixed now and fails without the change.\n\nReviewed 2222222222222222222222222222222222222222.",
+						"submitted_at": "2026-12-12T02:00:00Z"
+					}
+				]
+			},
+			"expect": {
+				"action": "merge",
+				"calls": ["PUT /pulls/63/merge"]
+			}
+		}
+	]
+}

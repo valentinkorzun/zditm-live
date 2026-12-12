@@ -1,7 +1,9 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, test } from 'vitest';
 import { AGENT_AUTHOR, decide } from './decide.ts';
+import { fixRequested } from './markers.ts';
 import {
+	fixerRunName,
 	gatherFacts,
 	reviewerRefusal,
 	reviewerRunFinished,
@@ -156,7 +158,16 @@ describe('gatherFacts', () => {
 			issue: 12,
 			earlierAttempts: [],
 			lastReviewSkipped: false,
+			fixHeads: [],
+			lastFixSkipped: false,
 			facts: {
+				fixAttempts: 0,
+				fixPending: false,
+				fixAnswer: null,
+				fixerRefused: false,
+				fixerRetryAt: '',
+				fixerQuotaHold: '',
+				ownerHold: false,
 				files: ['messages/pl.json'],
 				verify: 'success',
 				verifyUrl: RUN_URL,
@@ -793,5 +804,158 @@ describe('gatherFacts: a coach PR is proven by its footer and its run (agent-coa
 			});
 			expect(factsOf(r).facts.learnedProblem).toBe('');
 		});
+	});
+});
+
+describe('gatherFacts: the PR fixer (change pr-fixer, design 3, 4 and 11)', () => {
+	const OLD = 'aaa1111';
+	const FULL = 'b429453e244d13f205584b4d13031bff58d86088';
+	/** The gate's fix request for `sha` at `at`. */
+	const request = (sha: string, at: string, login = 'github-actions[bot]'): RawComment => ({
+		user: { login },
+		body: fixRequested(sha, 1, 'The PR reviewer asked for changes: x.'),
+		created_at: at
+	});
+	/** The fixer's answer for `sha`, by the agents' App unless `login` is given. */
+	const answer = (
+		outcome: 'pushed a fix' | 'no fix',
+		sha: string,
+		at: string,
+		login = AGENT_AUTHOR
+	): RawComment => ({
+		user: { login },
+		body: `PR fixer: ${outcome}\nHead: ${sha}\nCause: it changes the purpose`,
+		created_at: at
+	});
+	/** The gate's fixer run for PR 5 and `sha`. */
+	const fixerRun = (sha: string, overrides: Partial<RawRun> = {}): RawRun =>
+		reviewerRun('2026-12-11T11:40:00Z', 10, {
+			id: 21,
+			conclusion: 'success',
+			display_title: fixerRunName(5, sha),
+			triggering_actor: { login: 'github-actions[bot]' },
+			...overrides
+		});
+	// a PR with a full-length head, as the fixer's `Head:` line needs
+	const fixRaw = (overrides: Partial<Raw> = {}) =>
+		raw({ pr: { ...raw().pr, head: { sha: FULL } }, reviews: [], comments: [], ...overrides });
+
+	test('the run name the gate looks for, the one pr-fixer.md gives its runs', () => {
+		expect(fixerRunName(5, FULL)).toBe(`PR fixer #5 ${FULL}`);
+	});
+
+	test('no request yet: no attempts, nothing pending, no answer, not the owner’s', () => {
+		const { facts, fixHeads } = factsOf(fixRaw());
+		expect(facts).toMatchObject({
+			fixAttempts: 0,
+			fixPending: false,
+			fixAnswer: null,
+			ownerHold: false,
+			fixerRefused: false,
+			fixerQuotaHold: ''
+		});
+		expect(fixHeads).toEqual([]);
+	});
+
+	test('a request for this head within the hour, no answer: pending', () => {
+		const { facts } = factsOf(fixRaw({ comments: [request(FULL, '2026-12-11T11:30:00Z')] }));
+		expect([facts.fixAttempts, facts.fixPending]).toEqual([1, true]);
+	});
+
+	test('a request over an hour old, no answer, no fixer running: the attempt is spent', () => {
+		const { facts } = factsOf(fixRaw({ comments: [request(FULL, '2026-12-11T10:30:00Z')] }));
+		expect([facts.fixAttempts, facts.fixPending]).toEqual([1, false]);
+	});
+
+	test('a request over an hour old while its fixer still runs: pending', () => {
+		const running = fixerRun(FULL, { status: 'in_progress', conclusion: null });
+		const r = fixRaw({ comments: [request(FULL, '2026-12-11T10:30:00Z')], fixerRuns: [running] });
+		expect(factsOf(r).facts.fixPending).toBe(true);
+	});
+
+	test("the fixer's no fix for this head: the answer with its cause, nothing pending", () => {
+		const r = fixRaw({
+			comments: [
+				request(FULL, '2026-12-11T11:30:00Z'),
+				answer('no fix', FULL, '2026-12-11T11:45:00Z')
+			]
+		});
+		const { facts } = factsOf(r);
+		expect(facts.fixAnswer).toEqual({
+			outcome: 'no-fix',
+			head: FULL,
+			cause: 'it changes the purpose'
+		});
+		expect(facts.fixPending).toBe(false);
+	});
+
+	test('an answer by anyone but the agents App, or for another head, is no answer', () => {
+		const r = fixRaw({
+			comments: [
+				request(FULL, '2026-12-11T11:30:00Z'),
+				answer('no fix', FULL, '2026-12-11T11:40:00Z', 'someone'),
+				answer('no fix', 'c'.repeat(40), '2026-12-11T11:41:00Z')
+			]
+		});
+		const { facts } = factsOf(r);
+		expect(facts.fixAnswer).toBeNull();
+		expect(facts.fixPending).toBe(true);
+	});
+
+	test("the gate's requests over all heads are the attempts; a forged one is not", () => {
+		const r = fixRaw({
+			comments: [
+				request(OLD, '2026-12-11T09:00:00Z'),
+				request(FULL, '2026-12-11T11:30:00Z'),
+				request(FULL, '2026-12-11T11:31:00Z', 'someone')
+			]
+		});
+		const { facts, fixHeads } = factsOf(r);
+		expect(facts.fixAttempts).toBe(2);
+		expect(fixHeads).toEqual([OLD, FULL]);
+	});
+
+	test('the label agent-needs-owner: the owner has the PR', () => {
+		const r = fixRaw({
+			pr: { ...fixRaw().pr, labels: [{ name: 'agent' }, { name: 'agent-needs-owner' }] }
+		});
+		expect(factsOf(r).facts.ownerHold).toBe(true);
+	});
+
+	describe('a fixer run the quota skipped is not an attempt (design 10)', () => {
+		const notice = {
+			title: 'z.ai quota',
+			message:
+				'z.ai quota 85% used (fullest of 2 limits), this agent stops at 80%; resets at 14:45 UTC; run skipped'
+		};
+		const skippedRun = () =>
+			fixerRun(FULL, { updated_at: '2026-12-11T14:20:00Z', created_at: '2026-12-11T14:18:00Z' });
+		const skipped = { runId: 21, notices: [notice] };
+		const comments = [request(FULL, '2026-12-11T14:18:00Z')];
+
+		test('before the reset and its margin: no attempt, nothing pending, the gate holds', () => {
+			const r = fixRaw({ comments, fixerRuns: [skippedRun()], fixerQuotaSkips: [skipped] });
+			const g = factsOf(r, new Date('2026-12-11T15:05:00Z'));
+			expect([g.facts.fixAttempts, g.facts.fixPending]).toEqual([0, false]);
+			expect(g.facts.fixerQuotaHold).toBe(
+				`The z.ai quota skipped the PR fixer for ${FULL} (run 21); the gate asks again after 15:10 UTC.`
+			);
+			expect(g.lastFixSkipped).toBe(true);
+		});
+
+		test('after it: no attempt and no hold, so the gate asks for attempt 1 again', () => {
+			const r = fixRaw({ comments, fixerRuns: [skippedRun()], fixerQuotaSkips: [skipped] });
+			const g = factsOf(r, new Date('2026-12-11T15:11:00Z'));
+			expect([g.facts.fixAttempts, g.facts.fixerQuotaHold]).toEqual([0, '']);
+		});
+	});
+
+	test('two fixer runs that died within minutes: the fixer is refused for an hour', () => {
+		// reviewerRun gives a failed run of 2 minutes ending at `end`
+		const fast = (id: number, end: string) => fixerRun(FULL, { id, ...reviewerRun(end, 2) });
+		const r = fixRaw({
+			fixerRuns: [fast(31, '2026-12-11T11:50:00Z'), fast(32, '2026-12-11T11:40:00Z')]
+		});
+		expect(factsOf(r).facts).toMatchObject({ fixerRefused: true, fixerRetryAt: '12:50' });
 	});
 });

@@ -1,6 +1,6 @@
 {
-	"name": "PR #17: Verify fails, the gate sends the issue back",
-	"source": "PR #17 on 2026-12-11 (agent-runtime task 7.2): a deliberate failing test pushed at 14:11:09 as head 633550a; Verify failed at 14:12:13; gate run 48799823337 closed the PR, commented on #14 and dispatched the worker.",
+	"name": "PR #17: Verify fails, the gate asks the PR fixer",
+	"source": "PR #17 on 2026-12-11 (agent-runtime task 7.2): a deliberate failing test pushed at 14:11:09 as head 633550a; Verify failed at 14:12:13; gate run 48799823337 closed the PR, commented on #14 and dispatched the worker. Since change pr-fixer the same facts keep the PR open and ask the fixer instead.",
 	"kind": "pr",
 	"base": {
 		"pr": {
@@ -129,13 +129,13 @@
 				]
 			},
 			"expect": {
-				"action": "send-back",
+				"action": "request-fix",
 				"reason": "Verify failed: https://github.com/valentinkorzun/zditm-live/actions/runs/48799647687/job/150033966503",
 				"calls": [
-					"PATCH /pulls/17",
-					"POST /issues/14/comments",
-					"POST /actions/workflows/issue-worker.lock.yml/dispatches"
-				]
+					"POST /issues/17/comments",
+					"POST /actions/workflows/pr-fixer.lock.yml/dispatches"
+				],
+				"comment": "Agent PR gate: fix requested for 633550ac0080ac5072d634c5ec35dc9dbfb4a74f (attempt 1 of 2)\n\nVerify failed: https://github.com/valentinkorzun/zditm-live/actions/runs/48799647687/job/150033966503"
 			}
 		}
 	]
