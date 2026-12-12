@@ -729,6 +729,68 @@ describe('the PR fixer writes only to the PR it was dispatched for (change pr-fi
 	});
 });
 
+/**
+ * The same guard over what actually runs: the compiled lock. gh-aw's push handler takes the PR
+ * number from its config target and reads the number the model names only when the target is '*'
+ * (gh-aw-actions setup/js/push_to_pull_request_branch.cjs at the pinned SHA below, checked by the
+ * owner's session 2026-12-12). That proof holds for that version only, so a gh-aw upgrade fails
+ * the last test here until someone reads the new handler again.
+ */
+describe('the PR fixer lock pins its writes to the dispatched PR (change pr-fixer, design 6)', () => {
+	const LOCK = 'pr-fixer.lock.yml';
+	const PR = '${{ github.event.inputs.pr }}';
+	/** gh-aw-actions setup v1.4.8, the version whose push handler was read. */
+	const VERIFIED_SETUP = '77d9990c6365a3aec005be071518ac236abafce5';
+	const lock = () => readFileSync(new URL(LOCK, DIR), 'utf8');
+	type Outputs = Record<string, Record<string, unknown>>;
+	/** Each safe-outputs config the lock passes to gh-aw: the agent's view and the handler's. */
+	const configs = (): Array<[string, Outputs]> =>
+		[...lock().matchAll(/^ +(GH_AW_SAFE_OUTPUTS(?:_HANDLER)?_CONFIG): (".*")$/gm)].map((m) => [
+			m[1],
+			JSON.parse(JSON.parse(m[2]) as string) as Outputs
+		]);
+
+	test('the lock carries both configs', () => {
+		expect(configs().map(([name]) => name)).toEqual([
+			'GH_AW_SAFE_OUTPUTS_CONFIG',
+			'GH_AW_SAFE_OUTPUTS_HANDLER_CONFIG'
+		]);
+	});
+
+	test.each(['GH_AW_SAFE_OUTPUTS_CONFIG', 'GH_AW_SAFE_OUTPUTS_HANDLER_CONFIG'])(
+		'%s: the push and the comment target the dispatched PR, an agent PR of the agents App',
+		(name) => {
+			const outputs = Object.fromEntries(configs())[name];
+			expect(outputs.push_to_pull_request_branch).toMatchObject({
+				target: PR,
+				max: 1,
+				required_author: 'app/zditm-live-agents',
+				required_labels: ['agent'],
+				fallback_as_pull_request: false
+			});
+			expect(outputs.add_comment).toMatchObject({ target: PR, max: 1 });
+			// no other output can write to a PR or an issue the model names
+			expect(Object.keys(outputs).sort()).toEqual(
+				[
+					'add_comment',
+					'create_report_incomplete_issue',
+					'noop',
+					'push_to_pull_request_branch',
+					'report_incomplete',
+					'report_missing_data',
+					'report_missing_tool'
+				].sort()
+			);
+		}
+	);
+
+	test('it runs the gh-aw version whose push handler was read; an upgrade means reading it again', () => {
+		const pins = [...lock().matchAll(/uses: github\/gh-aw-actions\/setup@([0-9a-f]{40})/g)];
+		expect(pins.length).toBeGreaterThan(0);
+		expect(new Set(pins.map((m) => m[1]))).toEqual(new Set([VERIFIED_SETUP]));
+	});
+});
+
 describe('the PR fixer gets its input before its agent starts (change pr-fixer, design 5)', () => {
 	const prompt = () => readFileSync(new URL('pr-fixer.md', DIR), 'utf8').split(/^---$/m)[2] ?? '';
 
