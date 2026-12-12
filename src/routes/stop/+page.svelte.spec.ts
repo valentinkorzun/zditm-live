@@ -4,7 +4,9 @@ import stops from '../../../tests/fixtures/zditm/stops.json';
 import { page } from 'vitest/browser';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-svelte';
+import { FAVOURITES_KEY } from '#lib/favourites.js';
 import { m } from '#lib/paraglide/messages.js';
+import HomePage from '../+page.svelte';
 import StopPage from './+page.svelte';
 
 const API = 'https://www.zditm.szczecin.pl/api/v2';
@@ -384,5 +386,138 @@ describe('stop page', () => {
 
 		await expect.element(page.getByText(m.stop_departures_none())).toBeInTheDocument();
 		await expect.element(departures()).not.toBeInTheDocument();
+	});
+});
+
+/** The button that marks the stop as a favourite, found by the name a screen reader gives it. */
+const favouriteButton = () => page.getByRole('button', { name: m.stop_favourite_label() });
+
+/** The links to the favourite stops on the home page, as `[text, href]`. */
+const favouriteLinks = () =>
+	page
+		.getByRole('navigation', { name: m.favourites_label() })
+		.getByRole('link')
+		.all()
+		.map((link) => [link.element().textContent, link.element().getAttribute('href')]);
+
+/** What is stored as the favourite stops, or null when nothing is. */
+const storedFavourites = () => localStorage.getItem(FAVOURITES_KEY);
+
+describe('favourite stops', () => {
+	/** Only the favourites are the test's: the stored language is not touched. */
+	afterEach(() => {
+		localStorage.removeItem(FAVOURITES_KEY);
+	});
+
+	it('has a button on the stop page that says the stop is no favourite', async () => {
+		answerApi();
+		await openStopPage('Brama Portowa');
+		await expect.element(departures()).toBeInTheDocument();
+
+		await expect.element(favouriteButton()).toHaveAttribute('aria-pressed', 'false');
+		expect(storedFavourites()).toBeNull();
+	});
+
+	it('lists a stop marked on the stop page on the home page, above the search', async () => {
+		answerApi();
+		const screen = await openStopPage('Brama Portowa');
+		await expect.element(departures()).toBeInTheDocument();
+
+		await favouriteButton().click();
+		await expect.element(favouriteButton()).toHaveAttribute('aria-pressed', 'true');
+		expect(storedFavourites()).toBe('["Brama Portowa"]');
+
+		// The home page opened afterwards.
+		await screen.unmount();
+		fetchMock.mockResolvedValue(new Response(JSON.stringify(stops)));
+		await render(HomePage);
+		const navigation = page.getByRole('navigation', { name: m.favourites_label() });
+		await expect.element(navigation).toBeInTheDocument();
+		expect(favouriteLinks()).toEqual([['Brama Portowa', '/stop?name=Brama%20Portowa']]);
+		// Above the search.
+		const search = page.getByRole('searchbox', { name: m.stop_search_label() });
+		await expect.element(search).toBeEnabled();
+		expect(
+			navigation.element().compareDocumentPosition(search.element()) &
+				Node.DOCUMENT_POSITION_FOLLOWING
+		).toBeTruthy();
+	});
+
+	it('removes a stop unmarked on the stop page from the home page', async () => {
+		localStorage.setItem(FAVOURITES_KEY, '["Brama Portowa","Bałtycka"]');
+		answerApi();
+		const screen = await openStopPage('Brama Portowa');
+		await expect.element(departures()).toBeInTheDocument();
+
+		// The stop is a favourite: the button says so.
+		await expect.element(favouriteButton()).toHaveAttribute('aria-pressed', 'true');
+		await favouriteButton().click();
+		await expect.element(favouriteButton()).toHaveAttribute('aria-pressed', 'false');
+		// The other favourite stays.
+		expect(storedFavourites()).toBe('["Bałtycka"]');
+
+		// The home page opened afterwards.
+		await screen.unmount();
+		fetchMock.mockResolvedValue(new Response(JSON.stringify(stops)));
+		await render(HomePage);
+		await expect.element(page.getByRole('status')).not.toBeInTheDocument();
+		expect(favouriteLinks()).toEqual([['Bałtycka', '/stop?name=Ba%C5%82tycka']]);
+		await expect.element(page.getByRole('link', { name: 'Brama Portowa' })).not.toBeInTheDocument();
+	});
+
+	it('ignores a broken stored value: the stop is no favourite and the home page lists none', async () => {
+		localStorage.setItem(FAVOURITES_KEY, '["Brama Portowa"');
+		answerApi();
+		const screen = await openStopPage('Brama Portowa');
+		await expect.element(departures()).toBeInTheDocument();
+		await expect.element(favouriteButton()).toHaveAttribute('aria-pressed', 'false');
+
+		// The home page opened afterwards.
+		await screen.unmount();
+		fetchMock.mockResolvedValue(new Response(JSON.stringify(stops)));
+		await render(HomePage);
+		// The stops are loaded: the home page is up.
+		await expect.element(page.getByRole('status')).not.toBeInTheDocument();
+		await expect
+			.element(page.getByRole('navigation', { name: m.favourites_label() }))
+			.not.toBeInTheDocument();
+	});
+
+	it('replaces a broken stored value by marking the stop', async () => {
+		localStorage.setItem(FAVOURITES_KEY, '{"stop":"Brama Portowa"}');
+		answerApi();
+		await openStopPage('Brama Portowa');
+		await expect.element(departures()).toBeInTheDocument();
+
+		await favouriteButton().click();
+
+		expect(storedFavourites()).toBe('["Brama Portowa"]');
+	});
+
+	it('lists on the home page a stop that is stored more than once only once', async () => {
+		localStorage.setItem(FAVOURITES_KEY, '["Brama Portowa","Bałtycka","Brama Portowa",""]');
+		await render(HomePage);
+		// The stops are loaded: the home page is up.
+		await expect.element(page.getByRole('status')).not.toBeInTheDocument();
+
+		expect(favouriteLinks()).toEqual([
+			['Brama Portowa', '/stop?name=Brama%20Portowa'],
+			['Bałtycka', '/stop?name=Ba%C5%82tycka']
+		]);
+	});
+
+	it('stores the stop once when another tab marked it before this page marks it', async () => {
+		answerApi();
+		await openStopPage('Brama Portowa');
+		await expect.element(departures()).toBeInTheDocument();
+		await expect.element(favouriteButton()).toHaveAttribute('aria-pressed', 'false');
+
+		// Another tab marked the same stop after this page was opened.
+		localStorage.setItem(FAVOURITES_KEY, '["Bałtycka","Brama Portowa"]');
+
+		await favouriteButton().click();
+		await expect.element(favouriteButton()).toHaveAttribute('aria-pressed', 'true');
+
+		expect(storedFavourites()).toBe('["Bałtycka","Brama Portowa"]');
 	});
 });

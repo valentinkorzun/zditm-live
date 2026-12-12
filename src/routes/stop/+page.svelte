@@ -3,6 +3,7 @@
 	import { resolve } from '$app/paths';
 	import { m } from '#lib/paraglide/messages.js';
 	import { get } from '../../lib/zditm/client';
+	import { readFavourites, writeFavourites } from '../../lib/favourites';
 	import { clockTime, departureTime } from '../../lib/zditm/departure-time';
 	import { loadStopDepartures, REFRESH_MS, type StopDeparture } from '../../lib/zditm/stop-board';
 	import { groupStops } from '../../lib/zditm/stops';
@@ -20,6 +21,26 @@
 	let failedPosts = $state(0);
 	/** When the departures shown were loaded. */
 	let updated = $state(new Date());
+	/** Whether the stop is a favourite of this browser. */
+	let favourite = $state(false);
+
+	/**
+	 * Marks the stop as a favourite, or unmarks it. What is stored is read as it stands, so a
+	 * stop marked in another tab is not lost. A stop that another tab marked already stays as it
+	 * is stored: it is not stored twice.
+	 */
+	function toggleFavourite() {
+		const stored = readFavourites(localStorage);
+		if (favourite) {
+			writeFavourites(
+				localStorage,
+				stored.filter((other) => other !== name)
+			);
+		} else if (!stored.includes(name)) {
+			writeFavourites(localStorage, [...stored, name]);
+		}
+		favourite = !favourite;
+	}
 
 	/**
 	 * Loads the boards of the stop's posts and shows them, with the time they were loaded. When
@@ -99,6 +120,7 @@
 			}
 
 			numbers = stop.numbers;
+			favourite = readFavourites(localStorage).includes(name);
 			const shown = await showBoard(numbers);
 			if (!shown) {
 				status = 'failed';
@@ -133,7 +155,13 @@
 	<p role="alert">{m.stop_departures_failed()}</p>
 	<a href={resolve('/')}>{m.back_home()}</a>
 {:else}
-	<h1>{name}</h1>
+	<div class="stop">
+		<h1>{name}</h1>
+		<!-- A toggle button: the name stays, and aria-pressed says whether the stop is a favourite. -->
+		<button type="button" aria-pressed={favourite} onclick={toggleFavourite}>
+			{m.stop_favourite_label()}
+		</button>
+	</div>
 	{#if rows.length === 0}
 		<p>{m.stop_departures_none()}</p>
 	{:else}
@@ -158,6 +186,14 @@
 {/if}
 
 <style>
+	.stop {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: baseline;
+		justify-content: space-between;
+		gap: 0 1rem;
+	}
+
 	.board {
 		margin: 0;
 		padding: 0;
