@@ -51,6 +51,7 @@ function api(w: World, calls: string[] = []): Api {
 	return {
 		async json(path) {
 			calls.push(path);
+			await Promise.resolve();
 			if (path === `${base}/pulls/63`) return w.pull;
 			if (path.startsWith(`${base}/issues/63/comments`)) return w.comments;
 			if (path.startsWith(`${base}/pulls/63/reviews`)) return w.reviews;
@@ -73,6 +74,7 @@ function api(w: World, calls: string[] = []): Api {
 		},
 		async text(path) {
 			calls.push(path);
+			await Promise.resolve();
 			if (path === `${base}/compare/main...${HEAD}`) return w.diff;
 			if (path === `${base}/actions/jobs/777/logs`) return verifyLog();
 			throw new Error(`unexpected GET ${path}`);
@@ -101,7 +103,7 @@ describe('collectFixInput: what the fixer reads (change pr-fixer, design 5)', ()
 		expect(input.files['verdict.md']).toContain(
 			'Reviewed b429453e244d13f205584b4d13031bff58d86088'
 		);
-		expect(JSON.parse(input.files['pr.json'])).toMatchObject({
+		expect(JSON.parse(input.files['pr.json'] ?? '')).toMatchObject({
 			number: 63,
 			head: HEAD,
 			branch: 'issue-48-departure-time-bfbe26a202b60872',
@@ -169,7 +171,7 @@ describe('collectFixInput: what the fixer reads (change pr-fixer, design 5)', ()
 
 	test('a large diff is cut, and says so', async () => {
 		const input = await collect(world({ diff: 'x'.repeat(DIFF_CHARS + 10) }));
-		expect(files(input)['pr.diff'].length).toBeLessThanOrEqual(DIFF_CHARS + 20);
+		expect(files(input)['pr.diff']?.length).toBeLessThanOrEqual(DIFF_CHARS + 20);
 		expect(files(input)['pr.diff']).toMatch(/\[cut\]$/);
 	});
 
