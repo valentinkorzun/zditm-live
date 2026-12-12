@@ -54,6 +54,15 @@ describe('home page', () => {
 		expect(results.getByRole('link').all()).toHaveLength(1);
 	});
 
+	it('links to the page that lists every line', async () => {
+		fetchMock.mockResolvedValue(new Response(JSON.stringify(stops)));
+		await render(HomePage);
+
+		await expect
+			.element(page.getByRole('link', { name: m.lines_link() }))
+			.toHaveAttribute('href', '/lines');
+	});
+
 	it('says the stops could not be loaded when loading them fails', async () => {
 		fetchMock.mockResolvedValue(new Response(null, { status: 500 }));
 		await render(HomePage);

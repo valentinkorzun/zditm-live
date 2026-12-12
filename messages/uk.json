@@ -20,5 +20,12 @@
 	"stop_favourite_label": "Улюблена зупинка",
 	"departure_now": "зараз",
 	"departure_canceled": "скасовано",
-	"departure_minutes_unit": "хв"
+	"departure_minutes_unit": "хв",
+	"lines_title": "Маршрути",
+	"lines_link": "Усі маршрути",
+	"lines_loading": "Завантаження маршрутів…",
+	"lines_failed": "Не вдалося завантажити маршрути.",
+	"lines_trams": "Трамваї",
+	"lines_day_buses": "Денні автобуси",
+	"lines_night_buses": "Нічні автобуси"
 }

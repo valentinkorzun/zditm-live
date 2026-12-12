@@ -20,5 +20,12 @@
 	"stop_favourite_label": "Favourite stop",
 	"departure_now": "now",
 	"departure_canceled": "canceled",
-	"departure_minutes_unit": "min"
+	"departure_minutes_unit": "min",
+	"lines_title": "Lines",
+	"lines_link": "All lines",
+	"lines_loading": "Loading lines…",
+	"lines_failed": "The lines could not be loaded.",
+	"lines_trams": "Trams",
+	"lines_day_buses": "Day buses",
+	"lines_night_buses": "Night buses"
 }
