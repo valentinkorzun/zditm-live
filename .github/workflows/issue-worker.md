@@ -135,6 +135,9 @@ steps:
   - name: Install Chromium for the component tests
     run: npx playwright install chromium
 tools:
+  # 300 s per Bash command: verify and a red browser test file outlive the 60 s default, and a
+  # command moved to the background was started again up to 7 times (coach run 2026-12-12).
+  timeout: 300
   bash:
     [
       'npm:*',
@@ -230,8 +233,9 @@ must keep every requirement there true.
 2. Make the smallest change that makes it pass. You may change only `src/`, `messages/`, `tests/`,
    `project.inlang/settings.json` and `README.md`. UI text goes into `messages/<locale>.json`,
    never into components; `src/lib/paraglide/` is generated, never edit it.
-3. Run `npm run verify` and read its exit code. Open the PR only when it is 0. Never weaken or
-   delete a test to get there.
+3. Run `npm run verify` as its own command, with nothing before or after it: the tool result names
+   a non-zero exit code (`Exit code 1`), and no such line means 0. Open the PR only when it is 0.
+   Never weaken or delete a test to get there.
 4. Open one PR with `create-pull-request`. Title: what the change does, in plain English. Body: the
    cause, the change, how you checked it, and the line `Closes #<issue number>`.
 
