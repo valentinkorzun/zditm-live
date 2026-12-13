@@ -88,7 +88,11 @@ const POSTS = [
 	'10843'
 ];
 
-/** How many boards were asked for since the page opened: one request a post and a load. */
+/**
+ * How many boards were asked for since the page opened: one request a post and a load. A refresh
+ * asks for them a few at a time, each after an answer, so a test that moves the clock waits for a
+ * count to grow with `expect.poll`: moving the clock does not wait for the answers.
+ */
 const boardRequests = () =>
 	askedFor().filter((path) => path.startsWith('/departure-boards/')).length;
 
@@ -150,11 +154,11 @@ describe('stop page refreshing its departures', () => {
 		expect(boardRequests()).toBe(POSTS.length);
 
 		await vi.advanceTimersByTimeAsync(1);
-		expect(boardRequests()).toBe(2 * POSTS.length);
+		await expect.poll(boardRequests).toBe(2 * POSTS.length);
 		await expect.element(page.getByText(updatedAt('23:50:30'))).toBeInTheDocument();
 
 		await vi.advanceTimersByTimeAsync(30_000);
-		expect(boardRequests()).toBe(3 * POSTS.length);
+		await expect.poll(boardRequests).toBe(3 * POSTS.length);
 		await expect.element(page.getByText(updatedAt('23:51:00'))).toBeInTheDocument();
 	});
 
@@ -180,7 +184,7 @@ describe('stop page refreshing its departures', () => {
 
 		setPageVisibility('visible');
 		await expect.element(page.getByText(updatedAt('23:51:30'))).toBeInTheDocument();
-		expect(boardRequests()).toBe(2 * POSTS.length);
+		await expect.poll(boardRequests).toBe(2 * POSTS.length);
 	});
 
 	it('loads them once as soon as the page is visible again, then every 30 seconds', async () => {
@@ -191,10 +195,10 @@ describe('stop page refreshing its departures', () => {
 
 		setPageVisibility('visible');
 		await expect.element(page.getByText(updatedAt('23:51:30'))).toBeInTheDocument();
-		expect(boardRequests()).toBe(2 * POSTS.length);
+		await expect.poll(boardRequests).toBe(2 * POSTS.length);
 
 		await vi.advanceTimersByTimeAsync(30_000);
-		expect(boardRequests()).toBe(3 * POSTS.length);
+		await expect.poll(boardRequests).toBe(3 * POSTS.length);
 	});
 
 	it('keeps the departures and their time when a load gets no board', async () => {
@@ -205,7 +209,7 @@ describe('stop page refreshing its departures', () => {
 		await vi.advanceTimersByTimeAsync(30_000);
 
 		// The boards were asked for, and what was loaded before is still shown as it was.
-		expect(boardRequests()).toBe(2 * POSTS.length);
+		await expect.poll(boardRequests).toBe(2 * POSTS.length);
 		expect(rows()).toEqual(shown);
 		await expect.element(page.getByText(updatedAt('23:50:00'))).toBeInTheDocument();
 		await expect.element(page.getByRole('alert')).not.toBeInTheDocument();
