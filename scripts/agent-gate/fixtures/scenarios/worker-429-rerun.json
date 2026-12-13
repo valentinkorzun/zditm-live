@@ -11,7 +11,22 @@
 					{
 						"name": "agent"
 					}
-				]
+				],
+				"timelineItems": {
+					"nodes": [
+						{
+							"createdAt": "2026-12-11T12:01:28Z",
+							"actor": {
+								"__typename": "User",
+								"login": "valentinkorzun"
+							},
+							"label": {
+								"name": "agent"
+							}
+						}
+					]
+				},
+				"labellerPermission": "admin"
 			}
 		],
 		"openPrIssues": [],
@@ -87,6 +102,53 @@
 			"note": "reset plus margin has passed",
 			"expect": {
 				"rerun": 48799868941,
+				"noPr": []
+			}
+		},
+		{
+			"at": "2026-12-11T15:11:00Z",
+			"note": "constructed: had the agents App added the label agent again after the owner, the gate would not re-run (agent-label-owner-only)",
+			"set": {
+				"issues": [
+					{
+						"number": 14,
+						"created_at": "2026-12-11T12:01:27Z",
+						"labels": [
+							{
+								"name": "agent"
+							}
+						],
+						"timelineItems": {
+							"nodes": [
+								{
+									"createdAt": "2026-12-11T12:01:28Z",
+									"actor": {
+										"__typename": "User",
+										"login": "valentinkorzun"
+									},
+									"label": {
+										"name": "agent"
+									}
+								},
+								{
+									"createdAt": "2026-12-11T14:40:00Z",
+									"actor": {
+										"__typename": "Bot",
+										"login": "zditm-live-agents"
+									},
+									"label": {
+										"name": "agent"
+									}
+								}
+							]
+						},
+						"labellerPermission": "none"
+					}
+				]
+			},
+			"expect": {
+				"rerun": null,
+				"wakeAt": null,
 				"noPr": []
 			}
 		}

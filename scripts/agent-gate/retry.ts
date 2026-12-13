@@ -1,3 +1,5 @@
+import { agentLabelProblem, type LabelTrail } from './labeller.ts';
+
 /**
  * Re-run of an issue-worker run that the z.ai quota stopped (change zai-quota-gate, decision 6).
  * Pure functions over what GitHub reports; run.ts reads the facts and makes the call.
@@ -73,8 +75,11 @@ export function resumeAt(run: { notices: readonly Notice[]; log: string; endedAt
 	return new Date(reset.getTime() + RESET_MARGIN_MS);
 }
 
-/** An issue as `GET issues?state=open&labels=agent` lists it; pull requests carry `pull_request`. */
-export type RawIssue = {
+/**
+ * An issue as `GET issues?state=open&labels=agent` lists it; pull requests carry `pull_request`.
+ * run.ts adds who labelled it `agent` (change agent-label-owner-only).
+ */
+export type RawIssue = LabelTrail & {
 	number: number;
 	created_at: string;
 	labels: { name: string }[];
@@ -127,16 +132,35 @@ export function rerunCandidates(input: StuckInput): Candidate[] {
 	return stuckIssues(input).filter((c) => c.run.run_attempt < MAX_RUN_ATTEMPTS);
 }
 
+/** The open `agent` issues (not pull requests) that no open agent PR closes. */
+function waitingIssues(input: Omit<StuckInput, 'runs'>): RawIssue[] {
+	return input.issues
+		.filter((i) => i.pull_request === undefined && i.labels.some((l) => l.name === 'agent'))
+		.filter((i) => !input.openPrIssues.includes(i.number));
+}
+
 /**
- * The newest worker run of each open `agent` issue that no open agent PR closes, oldest issue
- * first, any attempt; none while any worker run is queued or in progress.
+ * The open `agent` issues that no open agent PR closes and whose label the owner did not add, each
+ * with the reason (change agent-label-owner-only): the gate starts no agent on them.
+ */
+export function untrustedIssues(
+	input: Omit<StuckInput, 'runs'>
+): { issue: number; problem: string }[] {
+	return waitingIssues(input).flatMap((i) => {
+		const problem = agentLabelProblem(i);
+		return problem ? [{ issue: i.number, problem }] : [];
+	});
+}
+
+/**
+ * The newest worker run of each open `agent` issue that no open agent PR closes and whose label the
+ * owner added, oldest issue first, any attempt; none while any worker run is queued or in progress.
  */
 export function stuckIssues(input: StuckInput): Candidate[] {
 	if (input.runs.some((r) => r.status !== 'completed')) return [];
 	const candidates: Candidate[] = [];
-	const issues = input.issues
-		.filter((i) => i.pull_request === undefined && i.labels.some((l) => l.name === 'agent'))
-		.filter((i) => !input.openPrIssues.includes(i.number))
+	const issues = waitingIssues(input)
+		.filter((i) => agentLabelProblem(i) === '')
 		.toSorted((a, b) => Date.parse(a.created_at) - Date.parse(b.created_at));
 	for (const { number } of issues) {
 		const newest = input.runs

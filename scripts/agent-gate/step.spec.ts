@@ -4,10 +4,17 @@ import { workerNoPr } from './markers.ts';
 import type { RawIssue, WorkerRun } from './retry.ts';
 import { noPrNotes, rerunStep, type RerunInput, type RunFacts } from './step.ts';
 
+const ownerLabelled = {
+	createdAt: '2026-12-11T10:00:00Z',
+	actor: { __typename: 'User', login: 'valentinkorzun' },
+	label: { name: 'agent' }
+};
 const issue = (number: number): RawIssue => ({
 	number,
 	created_at: '2026-12-11T10:00:00Z',
-	labels: [{ name: 'agent' }]
+	labels: [{ name: 'agent' }],
+	timelineItems: { nodes: [ownerLabelled] },
+	labellerPermission: 'admin'
 });
 const run = (id: number, issueNumber: number, over: Partial<WorkerRun> = {}): WorkerRun => ({
 	id,
@@ -86,6 +93,37 @@ describe('rerunStep: worker runs that ended without a PR (gate-alarm-and-checks,
 		expect(rerunStep(input({ footerRunIds: [2] })).noPr).toEqual([]);
 		expect(rerunStep(input({ runs: [run(2, 14, { status: 'in_progress' })] })).noPr).toEqual([]);
 		expect(rerunStep(input({ openPrIssues: [14] })).noPr).toEqual([]);
+	});
+});
+
+describe('rerunStep: only an issue the owner labelled agent is re-run (agent-label-owner-only)', () => {
+	const byBot: RawIssue = {
+		...issue(14),
+		timelineItems: {
+			nodes: [
+				ownerLabelled,
+				{
+					createdAt: '2026-12-11T11:00:00Z',
+					actor: { __typename: 'Bot', login: 'github-actions' },
+					label: { name: 'agent' }
+				}
+			]
+		}
+	};
+
+	test('a quota-stopped run of an issue a bot labelled: no re-run, no note, one line', () => {
+		const step = rerunStep(
+			input({ issues: [byBot], facts: { 2: quota }, now: new Date('2026-12-11T16:00:00Z') })
+		);
+		expect([step.call, step.noPr, step.wakeAt]).toEqual([null, [], null]);
+		expect(step.lines).toContain(
+			'Re-run: skipped: The label agent on #14 was added by github-actions (Bot), not by a person with write access; only the owner starts agent work.'
+		);
+	});
+
+	test('the same run of an issue the owner labelled is re-run', () => {
+		const step = rerunStep(input({ facts: { 2: quota }, now: new Date('2026-12-11T16:00:00Z') }));
+		expect(step.call?.path).toBe('/actions/runs/2/rerun');
 	});
 });
 

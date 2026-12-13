@@ -11,6 +11,7 @@ import { execFileSync } from 'node:child_process';
 import { alarmCall } from './alarm.ts';
 import { isAgentPr } from './decide.ts';
 import { INLANG_SETTINGS } from './inlang.ts';
+import { agentLabeller, LABEL_EVENTS_SELECTION, type LabelTrail } from './labeller.ts';
 import {
 	gateFixerRuns,
 	gateReviewerRuns,
@@ -88,8 +89,9 @@ async function graphql<T>(query: string, variables: Record<string, unknown>): Pr
 const [owner, name] = repo.split('/');
 
 /**
- * The issues GitHub closes when PR `number` merges: its closing references (design decision 5).
- * `first: 10` is enough: more than one already means no linked issue.
+ * The issues GitHub closes when PR `number` merges: its closing references (design decision 5),
+ * each with its label events (change agent-label-owner-only). `first: 10` is enough: more than one
+ * already means no linked issue.
  */
 async function closingIssues(number: number): Promise<RawClosingIssue[]> {
 	type Data = {
@@ -109,6 +111,7 @@ async function closingIssues(number: number): Promise<RawClosingIssue[]> {
 										name
 									}
 								}
+								${LABEL_EVENTS_SELECTION}
 							}
 						}
 					}
@@ -118,6 +121,47 @@ async function closingIssues(number: number): Promise<RawClosingIssue[]> {
 		{ owner, name, number }
 	);
 	return data.repository.pullRequest.closingIssuesReferences.nodes;
+}
+
+/** An issue's label events (change agent-label-owner-only), for the re-run pass. */
+async function labelEvents(number: number): Promise<LabelTrail['timelineItems']> {
+	type Data = { repository: { issue: Pick<Required<LabelTrail>, 'timelineItems'> } };
+	const data = await graphql<Data>(
+		`
+			query ($owner: String!, $name: String!, $number: Int!) {
+				repository(owner: $owner, name: $name) {
+					issue(number: $number) {
+						${LABEL_EVENTS_SELECTION}
+					}
+				}
+			}
+		`,
+		{ owner, name, number }
+	);
+	return data.repository.issue.timelineItems;
+}
+
+/** Repository permissions read in this gate run, by login. */
+const permissions = new Map<string, string>();
+
+/**
+ * The permission of the newest `agent` labeller of an issue, added to its trail: read only for a
+ * `User` (a Bot is refused by its type), from `collaborators/{login}/permission`, which is what
+ * gh-aw's own role check reads (`check_permissions_utils.cjs`).
+ */
+async function withLabellerPermission<T extends LabelTrail>(issue: T): Promise<T> {
+	const actor = agentLabeller(issue.timelineItems?.nodes ?? []);
+	if (actor?.__typename !== 'User') return issue;
+	let permission = permissions.get(actor.login);
+	if (permission === undefined) {
+		permission = (
+			await api<{ permission: string }>(
+				`/collaborators/${encodeURIComponent(actor.login)}/permission`
+			)
+		).permission;
+		permissions.set(actor.login, permission);
+	}
+	return { ...issue, labellerPermission: permission };
 }
 
 /** Closed unmerged agent PRs with the numbers of the issues each one would have closed. */
@@ -256,10 +300,19 @@ async function outcomeOf(runId: number): Promise<{ outcome: RunOutcome; notices:
  * zai-quota-gate, decision 6). Runs on every pass, also without open agent PRs.
  */
 async function rerunPass(agentPrs: readonly OpenPr[], wakes: Date[]): Promise<void> {
-	const issues = await all<RawIssue>('/issues?state=open&labels=agent');
 	const openPrIssues = (await Promise.all(agentPrs.map((p) => closingIssues(p.number))))
 		.flat()
 		.map((i) => i.number);
+	// Who labelled each issue the pass may start an agent on (change agent-label-owner-only).
+	const issues: RawIssue[] = [];
+	for (const issue of await all<RawIssue>('/issues?state=open&labels=agent')) {
+		const waiting = issue.pull_request === undefined && !openPrIssues.includes(issue.number);
+		issues.push(
+			waiting
+				? await withLabellerPermission({ ...issue, timelineItems: await labelEvents(issue.number) })
+				: issue
+		);
+	}
 	const runs = (
 		await api<{ workflow_runs: WorkerRun[] }>(
 			'/actions/workflows/issue-worker.lock.yml/runs?per_page=30'
@@ -339,7 +392,7 @@ async function prPass(agentPrs: readonly OpenPr[], wakes: Date[]): Promise<numbe
 			const pr = await prDetail(number);
 			const head = pr.head.sha;
 			const [closing, comments, files, checks, compare, reviews] = await Promise.all([
-				closingIssues(number),
+				closingIssues(number).then((list) => Promise.all(list.map(withLabellerPermission))),
 				all<Raw['comments'][number]>(`/issues/${number}/comments`),
 				all<Raw['files'][number]>(`/pulls/${number}/files`),
 				api<{ check_runs: Raw['checkRuns'] }>(

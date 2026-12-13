@@ -15,6 +15,7 @@ function facts(overrides: Partial<PrFacts>): PrFacts {
 		reviewerRetryAt: '',
 		closedAttempts: 0,
 		issueProblem: '',
+		labelProblem: '',
 		reviewTries: 0,
 		ownerNotified: false,
 		quotaHold: '',
@@ -64,6 +65,39 @@ describe('decide: gate merges only fully checked agent pull requests', () => {
 			'It closes no issue; an agent PR must close exactly one open issue labelled agent.';
 		const f = facts({ issueProblem, verify: 'pending', verdict: 'none', closedAttempts: 1 });
 		expect(decide(f)).toEqual({ kind: 'send-back', reason: issueProblem });
+	});
+
+	test('the label agent on the linked issue was not added by the owner: hand the PR to the owner', () => {
+		const labelProblem =
+			'The label agent on #12 was added by zditm-live-agents (Bot), not by a person with write access; only the owner starts agent work.';
+		expect(decide(facts({ labelProblem }))).toEqual({
+			kind: 'hand-to-owner',
+			reason: labelProblem
+		});
+	});
+
+	test('an untrusted label comes before every check that could restart the worker or merge', () => {
+		const labelProblem = 'The label agent on #12 was added by x (Bot).';
+		const variants: Partial<PrFacts>[] = [
+			{ files: ['package.json'] },
+			{ inlangProblem: 'x' },
+			{ verify: 'failure' },
+			{ verdict: 'changes' },
+			{ verdict: 'reject', closedAttempts: 1 },
+			{ behindMain: true },
+			{ verdict: 'none' }
+		];
+		for (const v of variants) {
+			expect(decide(facts({ ...v, labelProblem }))).toEqual({
+				kind: 'hand-to-owner',
+				reason: labelProblem
+			});
+		}
+	});
+
+	test('a PR with no linked issue is still closed first', () => {
+		const f = facts({ issueProblem: 'It closes no issue.', labelProblem: 'x' });
+		expect(decide(f)).toEqual({ kind: 'send-back', reason: 'It closes no issue.' });
 	});
 
 	test('no verdict on the current head: start the reviewer', () => {

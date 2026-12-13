@@ -31,9 +31,10 @@ PWA for Szczecin buses and trams on the ZDiTM open API. Read before working:
   and leaves it alone until the owner removes the label.
 - Code decides, AI proposes: an agent's write target comes from its trigger, never from the model
   (`scripts/agent-gate/workflows.spec.ts` fails on `target: "*"`). ci-doctor labels its issues `ci`,
-  the agent-coach its report `coach-report`; only the owner adds `agent`. No workflow sets
-  `min-integrity: none`: the PR reviewer has no GitHub tools and reads the diff and the issue
-  (trusted authors' comments only) that its pre-step prepared.
+  the agent-coach its report `coach-report`; only the owner adds `agent`, and the gate checks
+  that a person with write access added it. No workflow sets `min-integrity: none`: the PR
+  reviewer has no GitHub tools and reads the diff and the issue (trusted authors' comments only)
+  that its pre-step prepared.
 - `.github/workflows/*.lock.yml` are generated from the `.md` beside them by `gh aw compile` (gh-aw v1.4.8);
   never edit them by hand. CI fails when they don't match.
 - Skills live in `.claude/skills/` (testing: `zditm-testing`); only the owner changes them, and the

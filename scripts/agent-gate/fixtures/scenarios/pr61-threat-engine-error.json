@@ -30,7 +30,22 @@
 							"name": "agent"
 						}
 					]
-				}
+				},
+				"timelineItems": {
+					"nodes": [
+						{
+							"createdAt": "2026-12-12T00:34:43Z",
+							"actor": {
+								"__typename": "User",
+								"login": "valentinkorzun"
+							},
+							"label": {
+								"name": "agent"
+							}
+						}
+					]
+				},
+				"labellerPermission": "admin"
 			}
 		],
 		"files": [
