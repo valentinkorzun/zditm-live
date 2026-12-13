@@ -1,5 +1,6 @@
 import { AGENT_AUTHOR, isAgentPr, type PrFacts, type WakeTimes } from './decide.ts';
 import { INLANG_SETTINGS, inlangSettingsProblem } from './inlang.ts';
+import { agentLabelProblem, type LabelTrail } from './labeller.ts';
 import {
 	fixerAnswer,
 	fixRequestHead,
@@ -77,8 +78,11 @@ export type RawJob = {
 	started_at?: string | null;
 	completed_at?: string | null;
 };
-/** An issue a PR closes, as GitHub lists it in GraphQL `closingIssuesReferences`. */
-export type RawClosingIssue = {
+/**
+ * An issue a PR closes, as GitHub lists it in GraphQL `closingIssuesReferences`, with who added
+ * its label `agent` (change agent-label-owner-only).
+ */
+export type RawClosingIssue = LabelTrail & {
 	number: number;
 	/** `OPEN` or `CLOSED`. */
 	state: string;
@@ -532,6 +536,9 @@ export function gatherFacts(raw: Raw, now: Date = new Date()): Gathered {
 		.map(toReview)
 		.filter((r) => askedAt !== null && Date.parse(r.submittedAt) > askedAt);
 	const { issue, problem } = linkedIssue(raw.closingIssues);
+	// The linked issue's label agent counts only when the owner added it (agent-label-owner-only).
+	const linked = raw.closingIssues.find((i) => i.number === issue);
+	const labelProblem = linked ? agentLabelProblem(linked) : '';
 	// Only the gate's own markers count; a forged one can only stop the gate sooner (design 14).
 	const gateNotes = raw.comments
 		.filter((c) => c.user?.login === GATE_LOGIN)
@@ -571,6 +578,7 @@ export function gatherFacts(raw: Raw, now: Date = new Date()): Gathered {
 			reviewerRetryAt: refusal.retryAt,
 			closedAttempts: earlierAttempts.length,
 			issueProblem: problem,
+			labelProblem,
 			reviewTries: tries,
 			ownerNotified: gateNotes.some((b) => isNeedsOwner(b, head)),
 			quotaHold: hold,

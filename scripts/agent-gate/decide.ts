@@ -31,6 +31,11 @@ export type PrFacts = {
 	closedAttempts: number;
 	/** Why the PR has no checked linked issue (design decision 5); '' when it has one. */
 	issueProblem: string;
+	/**
+	 * Why the linked issue's label `agent` is not trusted: the newest event that added it was not
+	 * made by a person with write access (change agent-label-owner-only); '' when the owner added it.
+	 */
+	labelProblem: string;
 	/** The gate's reviewer dispatches for the current head, from its own PR comments (design 14). */
 	reviewTries: number;
 	/** The gate already told the owner that this head got no verdict. */
@@ -167,6 +172,9 @@ export function decide(f: PrFacts): Action {
 	if (f.filesProblem) return { kind: 'hand-to-owner', reason: f.filesProblem };
 	// No checked linked issue: close the PR and start no agent (plan dispatches nobody without one).
 	if (f.issueProblem) return { kind: 'send-back', reason: f.issueProblem };
+	// The owner did not add the issue's label agent: no merge, and no send-back or fix, which would
+	// start an agent again on that label. The owner decides (change agent-label-owner-only).
+	if (f.labelProblem) return { kind: 'hand-to-owner', reason: f.labelProblem };
 	// A fix in the same branch would itself change the forbidden file: close and redo, as before.
 	const forbidden = forbiddenFiles(f.files);
 	if (forbidden.length > 0) {

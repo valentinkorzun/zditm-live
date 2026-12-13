@@ -115,10 +115,21 @@ describe('footerRunId: the run that opened an agent PR', () => {
 	});
 });
 
+/** An issue the owner labelled agent (run.ts reads the labeller and their permission). */
 const issue = (number: number, created = '2026-12-11T10:00:00Z', labels = ['agent']): RawIssue => ({
 	number,
 	created_at: created,
-	labels: labels.map((name) => ({ name }))
+	labels: labels.map((name) => ({ name })),
+	timelineItems: {
+		nodes: [
+			{
+				createdAt: created,
+				actor: { __typename: 'User', login: 'valentinkorzun' },
+				label: { name: 'agent' }
+			}
+		]
+	},
+	labellerPermission: 'admin'
 });
 
 const run = (id: number, issueNumber: number, over: Partial<WorkerRun> = {}): WorkerRun => ({
@@ -156,6 +167,25 @@ describe('rerunCandidates: the newest run of each stuck agent issue', () => {
 		expect(
 			rerunCandidates({ issues: [issue(15, undefined, ['ci']), pr], openPrIssues: [], runs })
 		).toEqual([]);
+	});
+
+	test('an issue a bot labelled agent is not stuck: only the owner starts agent work', () => {
+		const byApp: RawIssue = {
+			...issue(14),
+			timelineItems: {
+				nodes: [
+					{
+						createdAt: '2026-12-11T10:00:00Z',
+						actor: { __typename: 'Bot', login: 'zditm-live-agents' },
+						label: { name: 'agent' }
+					}
+				]
+			},
+			labellerPermission: undefined
+		};
+		const unread: RawIssue = { ...issue(15), timelineItems: undefined };
+		const runs = [run(2, 14), run(3, 15)];
+		expect(rerunCandidates({ issues: [byApp, unread], openPrIssues: [], runs })).toEqual([]);
 	});
 
 	test('a run on its third attempt is not re-run again', () => {

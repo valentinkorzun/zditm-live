@@ -13,6 +13,7 @@ import {
 	pickRerun,
 	resumeAt,
 	stuckIssues,
+	untrustedIssues,
 	type Notice,
 	type RawIssue,
 	type WorkerRun
@@ -98,11 +99,18 @@ export type RerunStep = {
  * first candidate the z.ai quota stopped whose reset time, read from the run itself, has passed.
  */
 export function rerunStep(input: RerunInput): RerunStep {
+	// The owner did not add these issues' label agent: no re-run and no note (agent-label-owner-only).
+	const skipped = untrustedIssues(input).map((u) => `Re-run: skipped: ${u.problem}`);
 	const stuck = stuckIssues(input).filter((c) => !input.footerRunIds.includes(c.run.id));
 	if (stuck.length === 0) {
-		return { lines: ['Re-run: no stuck agent issue.'], call: null, wakeAt: null, noPr: [] };
+		return {
+			lines: [...skipped, 'Re-run: no stuck agent issue.'],
+			call: null,
+			wakeAt: null,
+			noPr: []
+		};
 	}
-	const lines: string[] = [];
+	const lines: string[] = [...skipped];
 	const noPr: RerunStep['noPr'] = [];
 	let wakeAt: Date | null = null;
 	let call: Call | null = null;

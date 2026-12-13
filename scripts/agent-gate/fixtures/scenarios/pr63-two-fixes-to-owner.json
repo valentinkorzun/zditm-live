@@ -12,7 +12,21 @@
 			"labels": [{ "name": "agent" }]
 		},
 		"closingIssues": [
-			{ "number": 48, "state": "OPEN", "labels": { "nodes": [{ "name": "agent" }] } }
+			{
+				"number": 48,
+				"state": "OPEN",
+				"labels": { "nodes": [{ "name": "agent" }] },
+				"timelineItems": {
+					"nodes": [
+						{
+							"createdAt": "2026-12-12T01:09:25Z",
+							"actor": { "__typename": "User", "login": "valentinkorzun" },
+							"label": { "name": "agent" }
+						}
+					]
+				},
+				"labellerPermission": "admin"
+			}
 		],
 		"files": [
 			{ "filename": "messages/en.json" },

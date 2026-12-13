@@ -58,9 +58,26 @@ function reviewerRun(end: string, minutes: number, overrides: Partial<RawRun> = 
 	};
 }
 
-/** An issue the PR closes, as GitHub's `closingIssuesReferences` lists it (GraphQL). */
+/** The owner's LabeledEvent for agent, as GraphQL `timelineItems(itemTypes: [LABELED_EVENT])` lists it. */
+const OWNER_LABELLED = {
+	createdAt: '2026-12-11T08:00:00Z',
+	actor: { __typename: 'User', login: 'valentinkorzun' },
+	label: { name: 'agent' }
+};
+
+/**
+ * An issue the PR closes, as GitHub's `closingIssuesReferences` lists it (GraphQL), labelled agent
+ * by the owner, whose permission run.ts read as admin.
+ */
 function closing(number: number, overrides: Partial<RawClosingIssue> = {}): RawClosingIssue {
-	return { number, state: 'OPEN', labels: { nodes: [{ name: 'agent' }] }, ...overrides };
+	return {
+		number,
+		state: 'OPEN',
+		labels: { nodes: [{ name: 'agent' }] },
+		timelineItems: { nodes: [OWNER_LABELLED] },
+		labellerPermission: 'admin',
+		...overrides
+	};
 }
 
 function closedPr(overrides: Partial<RawClosedPr> = {}): RawClosedPr {
@@ -157,6 +174,41 @@ describe("gatherFacts: linked issue from GitHub's closing references", () => {
 	});
 });
 
+describe('gatherFacts: the label agent counts only when the owner added it', () => {
+	test('labelled by the owner: no label problem', () => {
+		expect(factsOf(raw()).facts.labelProblem).toBe('');
+	});
+
+	test('labelled by the agents App after the owner: a label problem, the issue still named', () => {
+		const app = {
+			createdAt: '2026-12-11T09:00:00Z',
+			actor: { __typename: 'Bot', login: 'zditm-live-agents' },
+			label: { name: 'agent' }
+		};
+		const r = raw({
+			closingIssues: [closing(12, { timelineItems: { nodes: [OWNER_LABELLED, app] } })]
+		});
+		const gathered = factsOf(r);
+		expect([gathered.issue, gathered.facts.issueProblem, gathered.facts.labelProblem]).toEqual([
+			12,
+			'',
+			'The label agent on #12 was added by zditm-live-agents (Bot), not by a person with write access; only the owner starts agent work.'
+		]);
+	});
+
+	test('who labelled the issue was not read: a label problem, never a pass', () => {
+		const r = raw({ closingIssues: [closing(12, { timelineItems: undefined })] });
+		expect(factsOf(r).facts.labelProblem).toBe(
+			'Who added the label agent to #12 was not read; only the owner starts agent work.'
+		);
+	});
+
+	test('no linked issue: the issue problem speaks, not the label', () => {
+		const r = raw({ closingIssues: [closing(12, { state: 'CLOSED', timelineItems: undefined })] });
+		expect(factsOf(r).facts.labelProblem).toBe('');
+	});
+});
+
 describe('gatherFacts', () => {
 	test('a clean, approved, up-to-date PR', () => {
 		expect(factsOf(raw())).toEqual({
@@ -186,6 +238,7 @@ describe('gatherFacts', () => {
 				reviewerRetryAt: '',
 				closedAttempts: 0,
 				issueProblem: '',
+				labelProblem: '',
 				reviewTries: 1,
 				ownerNotified: false,
 				quotaHold: '',
