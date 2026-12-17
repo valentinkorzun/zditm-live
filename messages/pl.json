@@ -32,5 +32,13 @@
 	"line_loading": "Wczytywanie trasy…",
 	"line_failed": "Nie udało się wczytać trasy.",
 	"line_unknown": "Nie ma linii o tym identyfikatorze.",
-	"line_map_label": "Przebieg linii"
+	"line_map_label": "Przebieg linii",
+	"locate_label": "Pokaż moją lokalizację",
+	"locate_asking": "Ustalanie lokalizacji…",
+	"locate_found": "Lokalizacja ustalona.",
+	"locate_denied": "Nie zezwolono na dostęp do lokalizacji.",
+	"locate_unavailable": "Nie udało się ustalić lokalizacji.",
+	"locate_timeout": "Ustalanie lokalizacji trwało zbyt długo.",
+	"distance_metres_unit": "m",
+	"distance_kilometres_unit": "km"
 }

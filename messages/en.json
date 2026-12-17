@@ -32,5 +32,13 @@
 	"line_loading": "Loading the route…",
 	"line_failed": "The route could not be loaded.",
 	"line_unknown": "There is no line with this id.",
-	"line_map_label": "Route of line"
+	"line_map_label": "Route of line",
+	"locate_label": "Show my location",
+	"locate_asking": "Finding your location…",
+	"locate_found": "Location found.",
+	"locate_denied": "Location was denied.",
+	"locate_unavailable": "Your location could not be found.",
+	"locate_timeout": "Finding your location took too long.",
+	"distance_metres_unit": "m",
+	"distance_kilometres_unit": "km"
 }
