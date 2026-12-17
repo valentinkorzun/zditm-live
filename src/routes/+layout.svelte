@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { pwaInfo } from 'virtual:pwa-info';
+	import '../app.css';
 	import favicon from '#lib/assets/favicon.svg';
 	import { m } from '#lib/paraglide/messages.js';
 	import { getLocale } from '#lib/paraglide/runtime.js';
@@ -30,13 +31,15 @@
 	{/if}
 </svelte:head>
 
-<header>
+<header class="app-header">
 	<LanguageSwitcher />
 </header>
 
-{@render children()}
+<main class="app-main">
+	{@render children()}
+</main>
 
-<footer>
+<footer class="app-footer">
 	{m.data_source_label()}
 	<a href="https://www.zditm.szczecin.pl/en/zditm/for-developers">ZDiTM Szczecin</a>
 </footer>
