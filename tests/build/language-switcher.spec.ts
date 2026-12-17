@@ -53,13 +53,16 @@ async function slowAppScripts(context: BrowserContext): Promise<void> {
  * Holds the app's scripts back until the function it returns is called. Until then the app cannot
  * start, however busy the runner is, and the page is the prerendered one a user gets while the
  * scripts load. A delay, as `slowAppScripts` uses, could run out while a check is still running.
+ *
+ * The stylesheet is let through, as it is part of the prerendered page: the page a user gets
+ * while the scripts load is the styled one. It is also what `goto` waits for.
  */
 async function holdAppScripts(context: BrowserContext): Promise<() => void> {
 	let letTheAppStart!: () => void;
 	const held = new Promise<void>((done) => {
 		letTheAppStart = done;
 	});
-	await context.route('**/_app/immutable/**', async (route) => {
+	await context.route('**/_app/immutable/**/*.js', async (route) => {
 		await held;
 		await route.continue();
 	});

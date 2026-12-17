@@ -1,0 +1,68 @@
+/*
+ * The base styles of the app: its colours, its font and the column its pages lie in. A page
+ * brings styles of its own for its own markup; nothing here names that markup.
+ */
+
+:root {
+	/* Dark on every page, whatever the browser prefers: form controls, scrollbars and the canvas
+	 * follow, so no page starts with a white flash. */
+	color-scheme: dark;
+
+	/* Colours. Each one that a text can have keeps a contrast of at least 4.5:1 on the
+	 * background and on a surface. */
+	--color-background: #12141a;
+	--color-surface: #1d212b;
+	--color-text: #eceef2;
+	--color-muted: #a3aab6;
+	--color-accent: #6fb1ff;
+	/* A departure that is real-time, and one that is late. */
+	--color-realtime: #4ade80;
+	--color-late: #ffb35c;
+
+	/* The space between the content and the edge of the screen. */
+	--space-gutter: 1rem;
+	/* The content of a page is never wider, so a line stays easy to read on a wide screen. */
+	--width-content: 40rem;
+}
+
+html {
+	/* The browser's default size is 16 px. A percentage, not 16px: a user who chose a larger
+	 * default keeps it. */
+	font-size: 100%;
+	-webkit-text-size-adjust: 100%;
+	text-size-adjust: 100%;
+}
+
+body {
+	margin: 0;
+	/* The gutter, and on a screen with a notch or a home indicator the space the system keeps
+	 * free (app.html lets the page cover the whole screen). */
+	padding: env(safe-area-inset-top) calc(env(safe-area-inset-right) + var(--space-gutter))
+		env(safe-area-inset-bottom) calc(env(safe-area-inset-left) + var(--space-gutter));
+	background-color: var(--color-background);
+	color: var(--color-text);
+	font-family: system-ui, sans-serif;
+	font-size: 1rem;
+	line-height: 1.5;
+}
+
+/* The blue of a link on a light page is hard to read on the background. */
+a {
+	color: var(--color-accent);
+}
+
+/* Controls have a font of their own by default, smaller than the text around them. */
+button,
+input,
+select,
+textarea {
+	font: inherit;
+}
+
+/* The header, the content of the page and the footer lie in the same column. */
+.app-header,
+.app-main,
+.app-footer {
+	max-width: var(--width-content);
+	margin-inline: auto;
+}
