@@ -27,5 +27,10 @@
 	"lines_failed": "Nie udało się wczytać linii.",
 	"lines_trams": "Tramwaje",
 	"lines_day_buses": "Autobusy dzienne",
-	"lines_night_buses": "Autobusy nocne"
+	"lines_night_buses": "Autobusy nocne",
+	"line_title": "Linia",
+	"line_loading": "Wczytywanie trasy…",
+	"line_failed": "Nie udało się wczytać trasy.",
+	"line_unknown": "Nie ma linii o tym identyfikatorze.",
+	"line_map_label": "Przebieg linii"
 }

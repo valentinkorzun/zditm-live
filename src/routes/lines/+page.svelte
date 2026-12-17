@@ -52,8 +52,7 @@
 					{#each lines as line (line.id)}
 						<li>
 							<!-- A line is linked by its id, which the trajectories endpoint takes, not by its number. -->
-							<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- resolve() takes only the pathnames of routes that exist, and the line page's route does not yet. The app has no base path, so the plain path is the right link. -->
-							<a href="/line?id={line.id}">{line.number}</a>
+							<a href="{resolve('/line')}?id={line.id}">{line.number}</a>
 						</li>
 					{/each}
 				</ul>

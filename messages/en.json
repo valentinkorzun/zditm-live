@@ -27,5 +27,10 @@
 	"lines_failed": "The lines could not be loaded.",
 	"lines_trams": "Trams",
 	"lines_day_buses": "Day buses",
-	"lines_night_buses": "Night buses"
+	"lines_night_buses": "Night buses",
+	"line_title": "Line",
+	"line_loading": "Loading the route…",
+	"line_failed": "The route could not be loaded.",
+	"line_unknown": "There is no line with this id.",
+	"line_map_label": "Route of line"
 }
