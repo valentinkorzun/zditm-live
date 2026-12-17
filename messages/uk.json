@@ -32,5 +32,9 @@
 	"line_loading": "Завантаження маршруту…",
 	"line_failed": "Не вдалося завантажити маршрут.",
 	"line_unknown": "Маршруту з таким ідентифікатором немає.",
-	"line_map_label": "Хід маршруту"
+	"line_map_label": "Хід маршруту",
+	"line_chip_tram": "Трамвай",
+	"line_chip_bus": "Автобус",
+	"line_chip_night_bus": "Нічний автобус",
+	"line_chip_fast_bus": "Швидкісний автобус"
 }

@@ -1,6 +1,6 @@
 import lines from '../../../tests/fixtures/zditm/lines.json';
 import { describe, expect, it } from 'vitest';
-import { groupLines } from './lines';
+import { groupLines, lineKind, type LineKind } from './lines';
 import type { Line } from './types';
 
 const fixture = lines.data as Line[];
@@ -103,5 +103,80 @@ describe('grouping the lines', () => {
 		groupLines(copy);
 
 		expect(copy).toEqual(fixture);
+	});
+});
+
+/** A line of the fixtures by its number, as the API describes it. */
+function fixtureLine(number: string): Line {
+	const found = fixture.find((candidate) => candidate.number === number);
+	if (!found) throw new Error(`No line ${number} in the fixtures`);
+	return found;
+}
+
+describe('the kind of a line', () => {
+	it('gives every line of the fixtures a kind', () => {
+		const kinds = fixture.map((line) => lineKind(line));
+
+		expect(kinds).toHaveLength(fixture.length);
+		for (const kind of kinds) expect(['tram', 'bus', 'nightBus', 'fastBus']).toContain(kind);
+		// Every kind has a line in the fixtures, so each one is checked below with a real line.
+		expect(new Set(kinds)).toEqual(new Set<LineKind>(['tram', 'bus', 'nightBus', 'fastBus']));
+	});
+
+	it('says tram for tram 1 and for every other tram', () => {
+		expect(lineKind(fixtureLine('1'))).toBe('tram');
+		expect(lineKind(fixtureLine('10'))).toBe('tram');
+	});
+
+	it('says bus for an ordinary day bus', () => {
+		expect(lineKind(fixtureLine('61'))).toBe('bus');
+		expect(lineKind(fixtureLine('904'))).toBe('bus');
+	});
+
+	it('says fast bus for the fast lines A, B and C and for no other line', () => {
+		const fast = fixture.filter((line) => lineKind(line) === 'fastBus');
+
+		expect(fast.map((line) => line.number)).toEqual(['A', 'B', 'C']);
+		expect(fast.every((line) => line.subtype === 'FAST')).toBe(true);
+	});
+
+	it('says night bus for the night buses and for no other line', () => {
+		const night = fixture.filter((line) => lineKind(line) === 'nightBus');
+
+		expect(night.map((line) => line.number)).toEqual([
+			'521',
+			'522',
+			'523',
+			'524',
+			'525',
+			'526',
+			'527',
+			'528',
+			'529',
+			'530',
+			'531',
+			'532',
+			'533',
+			'534',
+			'536',
+			'535'
+		]);
+	});
+
+	it('puts a tram that runs at night with the trams, and a fast line after its night', () => {
+		const nightTram: Line = { ...fixtureLine('1'), type: 'NIGHT' };
+		const nightFastBus: Line = { ...fixtureLine('A'), type: 'NIGHT' };
+
+		expect(lineKind(nightTram)).toBe('tram');
+		expect(lineKind(nightFastBus)).toBe('nightBus');
+	});
+
+	it('agrees with the groups the lines page lists a line in', () => {
+		const groups = groupLines(fixture);
+		const of = (lines: readonly Line[]) => lines.map((line) => lineKind(line));
+
+		expect(of(groups.trams).every((kind) => kind === 'tram')).toBe(true);
+		expect(of(groups.nightBuses).every((kind) => kind === 'nightBus')).toBe(true);
+		expect(of(groups.dayBuses).every((kind) => kind === 'bus' || kind === 'fastBus')).toBe(true);
 	});
 });

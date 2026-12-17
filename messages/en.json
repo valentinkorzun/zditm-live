@@ -32,5 +32,9 @@
 	"line_loading": "Loading the route…",
 	"line_failed": "The route could not be loaded.",
 	"line_unknown": "There is no line with this id.",
-	"line_map_label": "Route of line"
+	"line_map_label": "Route of line",
+	"line_chip_tram": "Tram",
+	"line_chip_bus": "Bus",
+	"line_chip_night_bus": "Night bus",
+	"line_chip_fast_bus": "Fast bus"
 }
