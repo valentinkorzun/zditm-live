@@ -33,6 +33,7 @@
 	"line_failed": "Nie udało się wczytać trasy.",
 	"line_unknown": "Nie ma linii o tym identyfikatorze.",
 	"line_map_label": "Przebieg linii",
+	"vehicle_delay_minutes_unit": "min",
 	"line_chip_tram": "Tramwaj",
 	"line_chip_bus": "Autobus",
 	"line_chip_night_bus": "Autobus nocny",
