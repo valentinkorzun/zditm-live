@@ -18,6 +18,12 @@
 	/* A departure that is real-time, and one that is late. */
 	--color-realtime: #4ade80;
 	--color-late: #ffb35c;
+	/* The chip of a line, by the kind of its line. A tram takes the accent and a day bus the
+	 * real-time green; a night bus is black and a fast bus (A, B, C) red. */
+	--color-line-tram: var(--color-accent);
+	--color-line-bus: var(--color-realtime);
+	--color-line-night: #000;
+	--color-line-fast: #c62828;
 
 	/* The space between the content and the edge of the screen. */
 	--space-gutter: 1rem;

@@ -28,3 +28,22 @@ export function groupLines(lines: readonly Line[]): LineGroups {
 
 	return groups;
 }
+
+/** What kind of vehicle a line runs, as its chip is coloured: a tram, a bus, a night bus, a fast bus. */
+export type LineKind = 'tram' | 'bus' | 'nightBus' | 'fastBus';
+
+/** What of a line tells its kind: the same of a line of `GET /lines` and of a departure. */
+export type LineKindSource = Pick<Line, 'type' | 'subtype' | 'vehicle_type'>;
+
+/**
+ * Says which of the four kinds `line` is. A tram is a tram whatever time it runs at; a bus that
+ * runs at night is a night bus, even a fast one; a bus of the subtype "FAST" (A, B and C) is a
+ * fast bus; any other line is a bus. `type` and `subtype` alone cannot tell a tram from a day bus
+ * (tram 1 is "DAY" and "NORMAL", as bus 51 is), so the vehicle type is read first.
+ */
+export function lineKind(line: LineKindSource): LineKind {
+	if (line.vehicle_type === 'TRAM') return 'tram';
+	if (line.type === 'NIGHT') return 'nightBus';
+	if (line.subtype === 'FAST') return 'fastBus';
+	return 'bus';
+}

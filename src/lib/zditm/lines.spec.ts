@@ -1,6 +1,6 @@
 import lines from '../../../tests/fixtures/zditm/lines.json';
 import { describe, expect, it } from 'vitest';
-import { groupLines } from './lines';
+import { groupLines, lineKind, type LineKind } from './lines';
 import type { Line } from './types';
 
 const fixture = lines.data as Line[];
@@ -103,5 +103,71 @@ describe('grouping the lines', () => {
 		groupLines(copy);
 
 		expect(copy).toEqual(fixture);
+	});
+});
+
+describe('the kind of a line', () => {
+	const KINDS: readonly LineKind[] = ['tram', 'bus', 'nightBus', 'fastBus'];
+
+	/** The line of the fixtures with the number `number`. */
+	function line(number: string): Line {
+		const found = fixture.find((candidate) => candidate.number === number);
+		if (!found) throw new Error(`No line ${number} in the fixtures`);
+		return found;
+	}
+
+	it('gives every line in lines.json one of the four kinds', () => {
+		const kinds = fixture.map((line) => lineKind(line));
+
+		expect(kinds.length).toBe(fixture.length);
+		for (const [index, kind] of kinds.entries()) {
+			expect(KINDS, `line ${fixture[index].number}`).toContain(kind);
+		}
+		// Nothing falls through to an undefined kind.
+		expect(kinds.filter((kind) => kind === undefined)).toEqual([]);
+	});
+
+	it('takes line 1, and every tram, for a tram', () => {
+		expect(lineKind(line('1'))).toBe('tram');
+		expect(numbers(bySortOrder.filter((line) => lineKind(line) === 'tram'))).toEqual(TRAMS);
+	});
+
+	it('takes line A, B and C, the fast buses, for fast buses', () => {
+		expect(line('A').subtype).toBe('FAST');
+
+		expect(lineKind(line('A'))).toBe('fastBus');
+		expect(['B', 'C'].map((number) => lineKind(line(number)))).toEqual(['fastBus', 'fastBus']);
+	});
+
+	it('takes a night bus for a night bus and a day bus for a bus', () => {
+		expect(lineKind(line('521'))).toBe('nightBus');
+		expect(lineKind(line('51'))).toBe('bus');
+		expect(fixture.filter((line) => lineKind(line) === 'nightBus')).toHaveLength(16);
+		expect(fixture.filter((line) => lineKind(line) === 'bus')).toHaveLength(64);
+	});
+
+	it('agrees with the groups of the lines page', () => {
+		const groups = groupLines(fixture);
+
+		// A tram is a tram and a night bus is a night bus; the buses and the fast buses are the
+		// day buses between them. The groups are in the sort order of the API.
+		const ofLines = (lines: readonly Line[]) => lines.map((line) => line.number);
+		expect(ofLines(bySortOrder.filter((line) => lineKind(line) === 'tram'))).toEqual(
+			ofLines(groups.trams)
+		);
+		expect(ofLines(bySortOrder.filter((line) => lineKind(line) === 'nightBus'))).toEqual(
+			ofLines(groups.nightBuses)
+		);
+		expect(
+			ofLines(bySortOrder.filter((line) => ['bus', 'fastBus'].includes(lineKind(line))))
+		).toEqual(ofLines(groups.dayBuses));
+	});
+
+	it('keeps a tram that runs at night a tram, and a fast bus that runs at night a night bus', () => {
+		const nightTram: Line = { ...line('1'), type: 'NIGHT' };
+		const nightFastBus: Line = { ...line('A'), type: 'NIGHT' };
+
+		expect(lineKind(nightTram)).toBe('tram');
+		expect(lineKind(nightFastBus)).toBe('nightBus');
 	});
 });
