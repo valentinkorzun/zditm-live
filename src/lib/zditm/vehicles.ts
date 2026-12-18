@@ -29,10 +29,8 @@ export type VehicleFeatures = {
 			/** `[longitude, latitude]`, as GeoJSON writes a point. */
 			coordinates: [number, number];
 		};
+		/** What the map writes by the vehicle: its delay, as the UI says it. */
 		properties: {
-			/** The vehicle's id, so the map tells one vehicle from another between two loads. */
-			id: number;
-			/** What the map writes by the vehicle: its delay, as the UI says it. */
 			delay: string;
 		};
 	}[];
@@ -55,7 +53,7 @@ export function vehicleFeatures(
 				type: 'Point',
 				coordinates: [vehicle.position.longitude, vehicle.position.latitude]
 			},
-			properties: { id: vehicle.vehicle.id, delay: delayText(vehicle.delay.minutes) }
+			properties: { delay: delayText(vehicle.delay.minutes) }
 		}))
 	};
 }

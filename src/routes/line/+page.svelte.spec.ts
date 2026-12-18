@@ -420,10 +420,14 @@ describe('line page showing the vehicles of the line', () => {
 			['0 min', [14.55387020111084, 53.42966842651367]],
 			['5 min', [14.56995964050293, 53.41508865356445]]
 		]);
-		// A marker per vehicle, and over it the delay that each point carries.
+		// A marker per vehicle, and over it the delay that each point carries, in a font the style
+		// serves (with no font named, nothing is written).
 		const vehicleLayers = map().layers.filter((layer) => layer.source === 'vehicles');
 		expect(vehicleLayers.map((layer) => layer.type)).toEqual(['circle', 'symbol']);
-		expect(vehicleLayers[1].layout).toMatchObject({ 'text-field': ['get', 'delay'] });
+		expect(vehicleLayers[1].layout).toMatchObject({
+			'text-field': ['get', 'delay'],
+			'text-font': ['Noto Sans Regular']
+		});
 	});
 
 	it('shows no vehicle for a line that has none on the road', async () => {

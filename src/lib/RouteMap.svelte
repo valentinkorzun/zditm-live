@@ -91,6 +91,9 @@
 				// Written come what may: two vehicles of a line can be close, and both delays count.
 				layout: {
 					'text-field': ['get', 'delay'],
+					// A font the style's server has: with none named, the map asks for a stack the
+					// OpenFreeMap style does not serve, and writes no delay.
+					'text-font': ['Noto Sans Regular'],
 					'text-offset': [0, -1.1],
 					'text-allow-overlap': true
 				}
