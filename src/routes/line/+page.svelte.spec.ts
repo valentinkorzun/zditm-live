@@ -1,11 +1,13 @@
 import lines from '../../../tests/fixtures/zditm/lines.json';
 import trajectoryLine1 from '../../../tests/fixtures/zditm/trajectory-line-1.json';
+import vehicles from '../../../tests/fixtures/zditm/vehicles.json';
 import { page } from 'vitest/browser';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-svelte';
 import { m } from '#lib/paraglide/messages.js';
 import { trajectoryBounds } from '#lib/zditm/trajectory.js';
 import type { Trajectory } from '#lib/zditm/types.js';
+import type { VehicleFeatures } from '#lib/zditm/vehicles.js';
 import LinePage from './+page.svelte';
 
 /**
@@ -28,8 +30,15 @@ const { FakeMap, setWorkerUrl } = vi.hoisted(() => {
 		readonly handlers = new Map<string, () => void>();
 		/** Every source added, as `[id, source]`. */
 		readonly sources: [string, { type: string; data: unknown }][] = [];
-		/** Every layer added. */
-		readonly layers: { id: string; type: string; source: string }[] = [];
+		/** Every layer added, with what it lays out. */
+		readonly layers: {
+			id: string;
+			type: string;
+			source: string;
+			layout?: Record<string, unknown>;
+		}[] = [];
+		/** Every data set on a source since it was added, as `[id, data]`, in order. */
+		readonly setDataCalls: [string, unknown][] = [];
 		removed = false;
 		/** Whether the worker's URL was already set when this map was built. */
 		builtAfterWorkerUrl: boolean;
@@ -49,8 +58,22 @@ const { FakeMap, setWorkerUrl } = vi.hoisted(() => {
 			this.sources.push([id, source]);
 		}
 
-		addLayer(layer: { id: string; type: string; source: string }) {
+		addLayer(layer: {
+			id: string;
+			type: string;
+			source: string;
+			layout?: Record<string, unknown>;
+		}) {
 			this.layers.push(layer);
+		}
+
+		getSource(id: string) {
+			return {
+				setData: (data: unknown) => {
+					this.setDataCalls.push([id, data]);
+					return Promise.resolve();
+				}
+			};
 		}
 
 		remove() {
@@ -75,10 +98,13 @@ beforeEach(() => {
 	setWorkerUrl.mockReset();
 	vi.stubGlobal('fetch', fetchMock);
 	FakeMap.built = [];
+	// The clock is in the hands of the test: the page loads the vehicles again on a timer.
+	vi.useFakeTimers();
 });
 
 afterEach(() => {
 	vi.unstubAllGlobals();
+	vi.useRealTimers();
 });
 
 /** A 200 answer with that body. */
@@ -88,16 +114,28 @@ const json = (body: unknown) => Promise.resolve(new Response(JSON.stringify(body
 const failing = () => Promise.resolve(new Response(null, { status: 500 }));
 
 /**
- * How the API answers: the lines, and the trajectory asked for, which is the recorded one of tram 1
- * whatever line it is asked for.
+ * How the API answers: the lines, the trajectory asked for, which is the recorded one of tram 1
+ * whatever line it is asked for, and the vehicles on the road, which are the recorded ones unless
+ * others are given.
  */
-function answerApi({ linesFail = false, trajectoryFail = false } = {}) {
+function answerApi({
+	linesFail = false,
+	trajectoryFail = false,
+	vehiclesFail = false,
+	onTheRoad = vehicles
+}: {
+	linesFail?: boolean;
+	trajectoryFail?: boolean;
+	vehiclesFail?: boolean;
+	onTheRoad?: unknown;
+} = {}) {
 	fetchMock.mockImplementation((input) => {
 		const url = new Request(input).url;
 		if (url === `${API}/lines`) return linesFail ? failing() : json(lines);
 		if (url.startsWith(`${API}/trajectories/`)) {
 			return trajectoryFail ? failing() : json(trajectoryLine1);
 		}
+		if (url === `${API}/vehicles`) return vehiclesFail ? failing() : json(onTheRoad);
 		throw new Error(`No answer was prepared for ${url}`);
 	});
 }
@@ -105,6 +143,9 @@ function answerApi({ linesFail = false, trajectoryFail = false } = {}) {
 /** The paths `fetch` was asked for so far, in order: the part after the API. */
 const askedFor = () =>
 	fetchMock.mock.calls.map(([input]) => new Request(input).url.slice(API.length));
+
+/** How many times the vehicles on the road were asked for since the page opened. */
+const vehicleRequests = () => askedFor().filter((path) => path === '/vehicles').length;
 
 /**
  * Opens the page on a URL that names that line by its id, as a link from the lines page does. No
@@ -118,10 +159,17 @@ async function openLinePage(id: number | null) {
 	return render(LinePage);
 }
 
-/** Waits until the route is shown, with its heading, and opens it that way. */
+/**
+ * Waits until the route is shown, with its heading, and the vehicles on the road are loaded for
+ * the first time, and opens it that way.
+ */
 async function openShownRoute(id: number) {
 	const screen = await openLinePage(id);
 	await expect.element(page.getByRole('heading', { level: 1 })).toBeInTheDocument();
+	// The first load comes as soon as the route is shown; moving the clock by nothing lets its
+	// answer reach the page.
+	await expect.poll(vehicleRequests).toBe(1);
+	await vi.advanceTimersByTimeAsync(0);
 	return screen;
 }
 
@@ -136,6 +184,22 @@ const map = () => {
 	expect(FakeMap.built).toHaveLength(1);
 	return FakeMap.built[0];
 };
+
+/**
+ * The vehicles the map was last given in the source `vehicles`: `[delay, [longitude, latitude]]`
+ * for each.
+ */
+const vehiclesShown = () => {
+	const source = map().sources.find(([id]) => id === 'vehicles');
+	if (source === undefined) throw new Error('the map has no source of the vehicles');
+	const { features } = source[1].data as {
+		features: { properties: { delay: string }; geometry: { coordinates: number[] } }[];
+	};
+	return features.map((feature) => [feature.properties.delay, feature.geometry.coordinates]);
+};
+
+/** Fires the map's `load` event, as MapLibre does once it has its style. */
+const mapLoaded = () => map().handlers.get('load')!();
 
 const trajectoryLine: Trajectory = trajectoryLine1;
 
@@ -163,11 +227,11 @@ describe('line page', () => {
 		await expect.element(page.getByRole('heading', { level: 1 })).toHaveTextContent(lineName('1'));
 	});
 
-	it('asks the API for the lines and for the trajectory of that line once, and for nothing else', async () => {
+	it('asks the API for the lines, the trajectory of that line and its vehicles once each, and for nothing else', async () => {
 		answerApi();
 		await openShownRoute(1);
 
-		expect(askedFor()).toEqual(['/lines', '/trajectories/1']);
+		expect(askedFor()).toEqual(['/lines', '/trajectories/1', '/vehicles']);
 	});
 
 	it('asks for the trajectory by the id in the URL, which is not the number of the line', async () => {
@@ -175,7 +239,7 @@ describe('line page', () => {
 		// An id is not the number of its line: tram 10 has id 84.
 		await openShownRoute(84);
 
-		expect(askedFor()).toEqual(['/lines', '/trajectories/84']);
+		expect(askedFor()).toEqual(['/lines', '/trajectories/84', '/vehicles']);
 		await expect.element(heading('10')).toBeInTheDocument();
 	});
 
@@ -218,15 +282,20 @@ describe('line page', () => {
 		expect(sources).toEqual([]);
 		expect(handlers.has('load')).toBe(true);
 
-		handlers.get('load')!();
-		expect(sources).toEqual([
+		mapLoaded();
+		// The route, as it was given, and beside it the source of the vehicles (its own test).
+		expect(sources.filter(([id]) => id === 'route')).toEqual([
 			[
 				'route',
 				{ type: 'geojson', data: { type: 'FeatureCollection', features: trajectoryLine1.features } }
 			]
 		]);
-		expect(layers).toHaveLength(1);
-		expect(layers[0]).toMatchObject({ id: 'route', type: 'line', source: 'route' });
+		expect(sources.map(([id]) => id)).toEqual(['route', 'vehicles']);
+		// One layer draws the route, the other two the vehicles.
+		expect(layers.filter((layer) => layer.source === 'route')).toMatchObject([
+			{ id: 'route', type: 'line' }
+		]);
+		expect(layers).toHaveLength(3);
 	});
 
 	it('removes the map when the page is gone', async () => {
@@ -294,5 +363,171 @@ describe('line page', () => {
 		await expect.element(page.getByRole('heading', { level: 1 })).not.toBeInTheDocument();
 		await expect.element(page.getByRole('status')).not.toBeInTheDocument();
 		expect(FakeMap.built).toEqual([]);
+	});
+});
+
+/** The vehicles on the road in a later answer: one of line 73's two is left, moved and 2 minutes late. */
+const laterVehicles = {
+	data: [
+		{
+			...vehicles.data[15],
+			position: { ...vehicles.data[15].position, longitude: 14.5, latitude: 53.4 },
+			delay: { seconds: 120, minutes: 2 }
+		}
+	]
+};
+
+/** What the app sees of the page: hidden, as a tab in the background, or visible. */
+let visibility: DocumentVisibilityState = 'visible';
+
+/** Shows the page to the app as `next`, as a browser does when its tab goes to the back or comes back. */
+function setPageVisibility(next: 'hidden' | 'visible') {
+	visibility = next;
+	document.dispatchEvent(new Event('visibilitychange'));
+}
+
+/**
+ * Waits until the vehicles were asked for `times` times since the page opened, and the last answer
+ * reached the page. A refresh asks after a tick, and its answer comes after more, so moving the
+ * clock does not wait for them.
+ */
+async function vehiclesLoaded(times: number) {
+	await expect.poll(vehicleRequests).toBe(times);
+	await vi.advanceTimersByTimeAsync(0);
+}
+
+describe('line page showing the vehicles of the line', () => {
+	beforeEach(() => {
+		visibility = 'visible';
+		vi.spyOn(document, 'visibilityState', 'get').mockImplementation(() => visibility);
+	});
+
+	afterEach(() => {
+		vi.restoreAllMocks();
+	});
+
+	it('shows each vehicle of the line where it is, with its delay in minutes, once the map has loaded', async () => {
+		// Line 73 is line 532, with two vehicles on the road in the fixtures.
+		answerApi();
+		await openShownRoute(73);
+		await expect.element(heading('532')).toBeInTheDocument();
+
+		// Nothing is drawn before the map has its style.
+		expect(map().sources).toEqual([]);
+		mapLoaded();
+
+		expect(vehiclesShown()).toEqual([
+			['0 min', [14.55387020111084, 53.42966842651367]],
+			['5 min', [14.56995964050293, 53.41508865356445]]
+		]);
+		// A marker per vehicle, and over it the delay that each point carries.
+		const vehicleLayers = map().layers.filter((layer) => layer.source === 'vehicles');
+		expect(vehicleLayers.map((layer) => layer.type)).toEqual(['circle', 'symbol']);
+		expect(vehicleLayers[1].layout).toMatchObject({ 'text-field': ['get', 'delay'] });
+	});
+
+	it('shows no vehicle for a line that has none on the road', async () => {
+		answerApi();
+		await openShownRoute(1);
+		mapLoaded();
+
+		expect(vehiclesShown()).toEqual([]);
+	});
+
+	it('loads the vehicles again every 10 seconds while the page is visible', async () => {
+		answerApi();
+		await openShownRoute(73);
+		expect(vehicleRequests()).toBe(1);
+
+		await vi.advanceTimersByTimeAsync(9_999);
+		expect(vehicleRequests()).toBe(1);
+
+		await vi.advanceTimersByTimeAsync(1);
+		await vehiclesLoaded(2);
+
+		await vi.advanceTimersByTimeAsync(10_000);
+		await vehiclesLoaded(3);
+	});
+
+	it('moves the vehicles to where the next answer puts them, without adding a source', async () => {
+		answerApi();
+		await openShownRoute(73);
+		mapLoaded();
+		map().setDataCalls.length = 0;
+
+		answerApi({ onTheRoad: laterVehicles });
+		await vi.advanceTimersByTimeAsync(10_000);
+		await vehiclesLoaded(2);
+
+		// The vehicles left are the one of the answer, at its new position.
+		expect(map().setDataCalls).toHaveLength(1);
+		const [id, data] = map().setDataCalls[0];
+		const { features } = data as VehicleFeatures;
+		expect(id).toBe('vehicles');
+		expect(features).toHaveLength(1);
+		expect(features[0].geometry).toEqual({ type: 'Point', coordinates: [14.5, 53.4] });
+		expect(features[0].properties).toMatchObject({ delay: '2 min' });
+		// The data of the source is replaced in place: no second source is added.
+		expect(map().sources).toHaveLength(2);
+	});
+
+	it('keeps the vehicles shown when a load gets no answer', async () => {
+		answerApi();
+		await openShownRoute(73);
+		mapLoaded();
+		map().setDataCalls.length = 0;
+
+		answerApi({ vehiclesFail: true });
+		await vi.advanceTimersByTimeAsync(10_000);
+		await vehiclesLoaded(2);
+
+		expect(map().setDataCalls).toEqual([]);
+		await expect.element(page.getByRole('alert')).not.toBeInTheDocument();
+		await expect.element(heading('532')).toBeInTheDocument();
+
+		// The next load gets the vehicles, and shows them where they are now.
+		answerApi({ onTheRoad: laterVehicles });
+		await vi.advanceTimersByTimeAsync(10_000);
+		await vehiclesLoaded(3);
+		expect(map().setDataCalls).toHaveLength(1);
+	});
+
+	it('loads none while the page is hidden', async () => {
+		answerApi();
+		await openShownRoute(73);
+		setPageVisibility('hidden');
+
+		await vi.advanceTimersByTimeAsync(120_000);
+
+		expect(vehicleRequests()).toBe(1);
+	});
+
+	it('loads none while the page is hidden from the start, until it is seen', async () => {
+		visibility = 'hidden';
+		answerApi();
+		await openShownRoute(73);
+		// The first load is made whatever the page: the vehicles are there when the user comes to it.
+		expect(vehicleRequests()).toBe(1);
+
+		await vi.advanceTimersByTimeAsync(90_000);
+		expect(vehicleRequests()).toBe(1);
+
+		setPageVisibility('visible');
+		await vehiclesLoaded(2);
+
+		// Seen from then on: the timer runs again.
+		await vi.advanceTimersByTimeAsync(10_000);
+		await vehiclesLoaded(3);
+	});
+
+	it('loads none once the page is gone', async () => {
+		answerApi();
+		const screen = await openShownRoute(73);
+		expect(vehicleRequests()).toBe(1);
+
+		await screen.unmount();
+		await vi.advanceTimersByTimeAsync(60_000);
+
+		expect(vehicleRequests()).toBe(1);
 	});
 });

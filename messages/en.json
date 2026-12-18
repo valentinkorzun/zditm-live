@@ -33,6 +33,7 @@
 	"line_failed": "The route could not be loaded.",
 	"line_unknown": "There is no line with this id.",
 	"line_map_label": "Route of line",
+	"vehicle_delay_minutes_unit": "min",
 	"line_chip_tram": "Tram",
 	"line_chip_bus": "Bus",
 	"line_chip_night_bus": "Night bus",
